@@ -7,3 +7,10 @@
 /policosm/classes/paris-vertices.pkl
 /policosm/classes/paris-edges.pkl
 /tests/data/Paris.osm.pbf
+/policosm/classes/.paris-edges.pkl.icloud
+/policosm/classes/.test_graph_edges.pkl.icloud
+/.venv/
+/env/
+.coverage
+.ipynb_checkpoints/
+__pycache__/

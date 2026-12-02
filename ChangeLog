@@ -1,0 +1,40 @@
+0.2.0 (2026-12)
+===============
+Complete rewrite on Python >= 3.10, pyosmium 3, shapely 2, geopandas, networkx 3, scipy.
+
+Packaging
+* pyproject.toml replaces setup.py; extras kde, parquet, plot, dev; `policosm` CLI entry point.
+* graph_tool, imposm, rdp, more_itertools, geoparquet, pint, rtree, descartes are no longer needed.
+  graph_tool is optional (shortest paths, backend="auto").
+* `import policosm` is lazy; no module changes logging configuration or sys.path at import.
+
+OSM extraction
+* Roads reads node locations from ways (no full node table in memory) and builds tables vectorised.
+* Tag parsing moved to utils.tags; fixed get_lanes (always returned 1), widths, foot access
+  overriding foot=no, one-way mutating tags, UTM EPSG padding/southern hemisphere.
+* New GreenSpaces, Boundaries; Buildings handles unsorted files and unit heights.
+* Public transport rewritten on PTv2 relations (routes, stops, transit edges) instead of
+  name-based direction guessing; new MultimodalNetwork (walk + transit with waiting times).
+
+Networks
+* simplify rewritten without graph_tool; no longer mutates its input; rings keep an anchor.
+* Isochrones: no gaps (all reachable edges buffered), walking-speed buffers, multi-origin,
+  custom weights, both ends of the snapped edge.
+* Multi-layer networks: every edge producer writes a `layer` column (road, transit, virtual);
+  geoNetworks.layers combines tables, finds transfer nodes, selects layers and applies
+  per-layer cost rules (layer_weights); MultimodalNetwork.travel_times(rules=...).
+* MultimodalNetwork branches stops to the nearest walkable edge with add_nodes (like buildings)
+  instead of a straight line to the nearest node, joins walking components
+  (connect_walk_components=True), keeps the layer of its walk input and exposes stop_links;
+  max_connection_distance=None links every stop.
+* Snapping uses true point-to-line distance and arc length along the edge.
+* New: clean, filter, components, add_nodes (building linking from the notebooks), travel_time,
+  preprocessing, metrics, centrality, strokes (COINS), space_syntax, graphlets, spectral, Distances.
+* New geoFunctions: geodesic_buffer, random_points_in_polygon, nearest; functions: kde, envelopes,
+  weighted centroids, spatial index; readwrite.io network read/write (gpkg, parquet, geojson, graphml).
+
+Renamed / removed legacy APIs (networkx 1.x based): linkNewNodes -> add_nodes,
+connectGraphComponents -> components.connect_components, addTimeTravelToEdges and
+accessible_travelling_zone -> travel_time, simplifyRDP -> simplify_rdp, functions.get* ->
+functions.boundaries / centroids / kde / spatial_index, extractors.roadsGraph -> roads_network.
+The pre-rewrite sources are kept in git under refs/backup/pre-rewrite.

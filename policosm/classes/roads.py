@@ -1,469 +1,348 @@
-#!/usr/bin/python
-# -*- coding: utf-8 -*-
 """
-Created in February 2017 in ComplexCity Lab
+Roads: an osmium handler turning OSM ways into a road network edge table.
 
-@author: github.com/fpfaende
+Every pair of consecutive nodes of a usable way becomes one edge
+(``<way id>-<i>``).  Attributes are derived from the tags with the parsers of
+:mod:`policosm.utils.tags`, :mod:`policosm.utils.bicycles` and
+:mod:`policosm.utils.access`.
 
-what it does
-    Roads sets callback functions for ways in osm files targeting roads
-    the osm roads are transform into graphs
+Edge table (``Roads.dfe``), indexed by ``osm_id``:
 
-parameters
-    functions are called with callback from osmium
-    nodes coordinates parameters are in the following format [[id,lon,lat],[id,lon,lat]]
-    edges ways
+========================  ====================================================
+``u``, ``v``              OSM node ids (the edge goes from u to v)
+``highway``               OSM highway value (or inferred from foot/bicycle)
+``one_way``               bool
+``level``                 0..8 road level (:mod:`policosm.utils.levels`)
+``lanes``, ``width``      number of lanes, width in metres
+``bicycle``               bool, cycling allowed in this direction
+``bicycle_safety``        -1 (forbidden) .. 3 (separated track)
+``foot``, ``foot_safety`` pedestrian access and safety (-1 .. 3)
+``max_speed``             km/h, -1 when unknown
+``motorcar``              bool
+``geometry``              LineString u -> v
+========================  ====================================================
 
-how it works
-    create a series of nodes each time osm parser send nodes
-    test a series of rules to create edges each time osm parser send a way
-    the node contains latitude and longitude information
-    the edge contains ['lanes', 'osmid', 'footway', 'level', 'bicycle', 'oneway', 'highway'] informations
+Directed networks (``directed=True``) get one arc per allowed direction:
+``<id>`` follows the allowed direction, ``<id>-r`` is the reverse arc of a
+two-way street, ``<id>-b`` a contraflow cycle arc and ``<id>-f`` a contraflow
+foot arc along a one-way street.
 
-TODO ADD MAX SPEED TO ROADS
-TODO -> later add bearing, length, speed, all shortest path, filter per transportation
+Node table (``Roads.dfv``), indexed by ``osm_id``: ``longitude``,
+``latitude`` (WGS84 degrees) and the Point geometry in the output CRS.  Only
+nodes used by roads are kept.
+
+Created in February 2017 in ComplexCity Lab, @author: github.com/fpfaende
 """
+
+from __future__ import annotations
+
 import logging
-import re
 
 import geopandas as gpd
-import networkx as nx
+import numpy as np
 import osmium
 import pandas as pd
-import pint
-from shapely.geometry import LineString
+import shapely
 
-from policosm.geoNetworks import simplify_directed_as_dataframe
 from policosm.utils.access import get_access
 from policosm.utils.bicycles import get_bicycle
 from policosm.utils.levels import get_level
 from policosm.utils.projections import get_most_accurate_epsg
-from policosm.utils.serialization import geodataframe_to_geoparquet
+from policosm.utils.tags import (  # noqa: F401  (re-exported for backward compatibility)
+    DENIED_VALUES,
+    TRUE_VALUES,
+    get_foot,
+    get_lanes,
+    get_max_speed,
+    get_one_way,
+    get_width,
+    get_width_from_tag,
+)
 
-logging.basicConfig(level=logging.ERROR, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# init regex for lane width analysis and unit transformation
-width_matcher_regex = r"(?P<width>([0-9]+([.,][0-9]*)?|[.][0-9]+)((\s([a-z]+))|([\'\"]))?)"
-width_matcher = re.compile(width_matcher_regex)
-ureg = pint.UnitRegistry()
+EDGE_COLUMNS = ['osm_id', 'u', 'v', 'highway', 'one_way', 'level', 'lanes', 'width', 'bicycle',
+                'bicycle_safety', 'foot', 'foot_safety', 'max_speed', 'motorcar']
+_EDGE_DTYPES = {'u': 'int64', 'v': 'int64', 'highway': 'object', 'one_way': 'bool', 'level': 'int64',
+                'lanes': 'float64', 'width': 'float64', 'bicycle': 'bool', 'bicycle_safety': 'int64',
+                'foot': 'bool', 'foot_safety': 'int64', 'max_speed': 'int64', 'motorcar': 'bool'}
 
-# init regex for lane analysis
-lanes_matcher_regex = r"(?P<lanes>([0-9]+([.,][0-9]*)?|[.][0-9]+))"
-lanes_matcher = re.compile(lanes_matcher_regex)
-
-sidewalk_pattern = re.compile('^sidewalk*')
-
-
-def get_width_from_tag(width):
-    matches = width_matcher.findall(width.replace(',', '.'))
-    if len(matches) > 0:
-        widths = [(m[0], m[0][-1].strip() == 'm') for m in matches]
-        widths.sort(key=lambda x: x[1], reverse=True)
-    else:
-        return None
-
-    if widths[0][1] is not True:
-        fandi = []
-        for w in widths:
-            if '\'' in w[0]:
-                fandi.append(w[0].replace('\'', 'feet'))
-            if '\"' in w[0]:
-                fandi.append(w[0].replace('\"', 'inches'))
-        if len(fandi) > 0:
-            return sum([ureg.Quantity(fi).to(ureg.meter).magnitude for fi in fandi])
-        else:
-            try:
-                return ureg.Quantity(widths[0][0]).to(ureg.meter).magnitude
-            except pint.registry.DimensionalityError:
-                return float(widths[0][0])
-    else:
-        return ureg.Quantity(widths[0][0]).to(ureg.meter).magnitude
+CONTRAFLOW_CYCLE_SPEED = 30
+CONTRAFLOW_FOOT_SPEED = 6
 
 
-def get_width(tags, lanes, level, country_iso3):
-    if 'width' in tags:
-        raw_width = tags['width']
-        width = get_width_from_tag(raw_width)
-        if width is not None and isinstance(width, float) and width > 2.0 * lanes:
-            return width
-
-    if country_iso3 == 'usa' and level > 6:
-        return 3.7 * lanes
-    elif country_iso3 == 'deu' and level > 4:
-        return 3.5 * lanes
-    elif level < 3:
-        return 1.5 * lanes
-    else:
-        return 3.0 * lanes
-
-
-def get_one_way(tags, highway):
-    # first cleanup one_way
-    one_way = tags.get('oneway')
-    if one_way == 'yes':
-        return True, False, tags
-    elif one_way == 'no':
-        return False, False, tags
-    elif one_way is not None:
-        if one_way == 'true' or str(one_way) == '1':
-            tags['oneway'] = 'yes'
-            return True, False, tags
-        elif one_way == 'false' or str(one_way) == '0':
-            tags['oneway'] = 'no'
-            return False, False, tags
-        elif one_way == '-1' or one_way == 'reverse':
-            return True, True, tags
-        elif one_way == 'reversible' or one_way == 'alternating':
-            tags['oneway'] = 'no'
-            return False, False, tags
-
-    junction = tags.get('junction')
-    if junction is not None:
-        if junction == 'circular' or junction == 'roundabout':
-            if one_way is None:
-                tags['oneway'] = 'yes'
-            return True, False, tags
-
-    if highway == 'motorway':
-        if one_way is None:
-            tags['oneway'] = 'yes'
-        return True, False, tags
-
-    return False, False, tags
-
-
-def get_lanes(tags, level, oneway):
-    if 'lanes' in tags:
-        lanes = tags['lanes']
-        matches = lanes_matcher.findall(lanes)
-        try:
-            if len(matches) > 0:
-                return int(matches[0][0])
-        except ValueError:
-            logging.error('lanes tag value error for {0} default to 1'.format(tags['lanes']))
-    else:
-        if 3 <= level <= 6:
-            if oneway:
-                return 1
-            else:
-                return 2
-        elif level >= 7:
-            return 2
-        else:
-            return 1
-
-
-def get_foot(tags, highway, level, country_iso3):
+def resolve_highway(tags: dict) -> str | None:
     """
-    Returns a tuple (foot TRUE|FALSE, safety 0->3)
-    safety
-    -1 - not allowed
-    0 - no sidewalk and/or level 4-6
-    1 - sidewalk and/or level 3
-    2 - designated but shared
-    3 - designated
+    Highway value of a way, inferring it for ways without ``highway`` tag.
+
+    ``foot=yes`` gives ``pedestrian``, ``bicycle=yes|designated`` gives
+    ``cycleway`` and ``pedestrian=yes`` gives ``footway``.  Returns None when
+    the way is not a road.
     """
-    foot = False
-    safety = 0
-
-    if tags.get('foot') in ['yes', 'true', '1', 'designated'] or tags.get('footway') in ['yes', 'true', '1',
-                                                                                         'designated']:
-        foot = True
-    elif tags.get('pedestrian') in ['yes', 'true', '1']:
-        foot = True
-    elif tags.get('access') in ['yes', 'true', '1', 'designated', 'permissive', 'unknown']:
-        foot = True
-    elif get_access(country_iso3, highway, 'foot'):
-        foot = True
-
-    if foot is False:
-        return foot, -1
-
-    tags_list = [str(i) for i in tags]
-    if highway in ['pedestrian', 'path']:
-        if tags.get('segregated') == 'yes':
-            safety = 3
-        elif tags.get('foot') == 'designated':
-            safety = 3
-        else:
-            safety = 2
-    elif highway in ['cycleway', 'bicycle']:
-        if tags.get('segregated') == 'yes':
-            safety = 3
-        elif tags.get('foot') == 'designated':
-            safety = 3
-        else:
-            safety = 1
-    elif highway == 'track':
-        safety = 2
-
-    elif len(list(filter(sidewalk_pattern.match, tags_list))) > 0:
-        sidewalk = list(filter(sidewalk_pattern.match, tags_list))[0]
-        logging.debug('sidewalk tag is {0}'.format(sidewalk))
-
-        if tags.get(sidewalk) not in ['false', 'no', 'none', '0']:
-            safety = 1
-    elif highway == 'footway':
-        safety = 3
-    elif level < 2:
-        safety = 2
-    elif level < 4:
-        safety = 1
-
-    return foot, safety
+    highway = tags.get('highway')
+    if highway is not None:
+        return highway
+    if tags.get('foot') in ('yes', 'true', '1', 'designated'):
+        return 'pedestrian'
+    if tags.get('bicycle') in ('yes', 'true', '1', 'designated'):
+        return 'cycleway'
+    if tags.get('pedestrian') in ('yes', 'true', '1'):
+        return 'footway'
+    return None
 
 
-def get_max_speed(tags):
-    """
-    :type tags: object
-    """
-    max_speed = tags.get('maxspeed', -1)
-    try:
-        max_speed = int(max_speed)
-    except ValueError:
-        if max_speed == 'walk':
-            return 6
-        else:
-            return -1
-    return max_speed
+def get_motorcar(tags: dict, highway: str, country_iso3: str) -> bool:
+    """Motor car access: explicit ``motorcar`` / ``motor_vehicle`` / ``access`` tags, else the country default."""
+    for key in ('motorcar', 'motor_vehicle', 'vehicle', 'access'):
+        value = tags.get(key)
+        if value in DENIED_VALUES:
+            return False
+        if value in TRUE_VALUES and key != 'access':
+            return True
+    return get_access(country_iso3, highway, 'motorcar')
 
 
 class Roads(osmium.SimpleHandler):
-    def __init__(self, directed:bool=False, country_iso3:str='zzz', level_upper_bound:int=8, level_lower_bound:int=2):
-        osmium.SimpleHandler.__init__(self)
+    """
+    Osmium handler collecting road segments.
 
+    Parameters
+    ----------
+    directed : bool
+        Produce one arc per allowed direction instead of one undirected edge.
+    country_iso3 : str
+        ISO 3166-1 alpha-3 code driving the access, width and cycling rules
+        (``'zzz'`` = worldwide defaults).
+    level_upper_bound, level_lower_bound : int
+        Keep ways whose level is within the bounds (default 2..8: excludes
+        construction, stairs and corridors).
+    epsg : int
+        CRS of the input coordinates (OSM is always 4326).
+
+    Examples
+    --------
+    >>> roads = Roads(directed=True, country_iso3='fra')
+    >>> roads.apply_file('city.osm.pbf')          # locations=True by default
+    >>> edges, nodes = roads.osm_to_dataframes()  # projected in metres
+    """
+
+    def __init__(self, directed: bool = False, country_iso3: str = 'zzz', level_upper_bound: int = 8,
+                 level_lower_bound: int = 2, epsg: int = 4326):
+        super().__init__()
         self.directed = directed
-        if self.directed:
-            self.graph = nx.DiGraph()
-        else:
-            self.graph = nx.Graph()
-
         self.country_iso3 = country_iso3
-        self.projection = None
-
-        self.vertices_tuples = []
-        self.edges_tuples = []
-
-        self.dfv = None
-        self.dfe = None
+        self.projection = epsg
         self.level_upper_bound = level_upper_bound
         self.level_lower_bound = level_lower_bound
 
-    def node(self, n):
-        osm_id = n.id
-        lon = n.location.lon
-        lat = n.location.lat
-        self.vertices_tuples.append((osm_id, lon, lat))
+        self.edges_tuples: list[tuple] = []
+        self.node_coordinates: dict[int, tuple[float, float]] = {}
+        self.skipped_locations = 0
 
-    def way(self, w):
-        osm_id = w.id
-        tags = w.tags
+        self.dfv: gpd.GeoDataFrame | None = None
+        self.dfe: gpd.GeoDataFrame | None = None
 
-        attributes = dict()
+    # ------------------------------------------------------------------ osmium callbacks
+
+    def apply_file(self, filename, locations: bool = True, idx: str = 'flex_mem'):
+        """Parse *filename*; node locations are resolved by default (required to build geometries)."""
+        return super().apply_file(str(filename), locations, idx)
+
+    def way(self, w) -> None:
         tags = {tag.k: tag.v for tag in w.tags}
+        self.add_way(w.id, tags, self._way_nodes(w))
 
-        # 1 GENERAL highway
-        if 'highway' not in tags:
-            if 'foot' not in tags:
-                if 'bicycle' not in tags:
-                    if 'pedestrian' not in tags:
-                        return
-                    else:
-                        if tags['pedestrian'] in ['yes', 'true', '1']:
-                            attributes['highway'] = 'footway'
-                            tags['highway'] = attributes['highway']
-                        else:
-                            return
-                else:
-                    if tags['bicycle'] in ['yes', 'true', '1'] or tags['bicycle'] == 'designated':
-                        attributes['highway'] = 'cycleway'
-                        tags['highway'] = attributes['highway']
-                    else:
-                        return
-            else:
-                if tags['foot'] in ['yes', 'true', '1']:
-                    attributes['highway'] = 'pedestrian'
-                    tags['highway'] = attributes['highway']
-                else:
-                    return
-        else:
-            attributes['highway'] = tags['highway']
+    def _way_nodes(self, w) -> list[tuple[int, float, float]]:
+        nodes = []
+        for n in w.nodes:
+            try:
+                location = n.location
+                if not location.valid():
+                    raise osmium.InvalidLocationError('invalid location')
+                nodes.append((n.ref, location.lon, location.lat))
+            except osmium.InvalidLocationError:
+                self.skipped_locations += 1
+        return nodes
 
-        # 2 GENERAL level according to highway
-        attributes['level'] = get_level(attributes['highway'])
-        if attributes['level'] > self.level_upper_bound or attributes['level'] < self.level_lower_bound:
+    # ------------------------------------------------------------------ pure python core
+
+    def way_attributes(self, tags: dict) -> dict | None:
+        """
+        Compute the attributes of a way from its tags.
+
+        Returns None when the way is not a road or its level is out of bounds.
+        """
+        highway = resolve_highway(tags)
+        if highway is None:
+            return None
+        tags = dict(tags, highway=highway)
+        level = get_level(highway)
+        if level > self.level_upper_bound or level < self.level_lower_bound:
+            return None
+        one_way, reversed_way, tags = get_one_way(tags, highway)
+        lanes = get_lanes(tags, level, one_way)
+        bicycle_forward, bicycle_backward, safety_forward, safety_backward = get_bicycle(tags, level,
+                                                                                       self.country_iso3)
+        foot, foot_safety = get_foot(tags, highway, level, self.country_iso3)
+        return {
+            'highway': highway, 'one_way': one_way, 'reversed': reversed_way, 'level': level, 'lanes': lanes,
+            'width': get_width(tags, lanes, level, self.country_iso3),
+            'bicycle_forward': bool(bicycle_forward), 'bicycle_backward': bool(bicycle_backward),
+            'bicycle_safety_forward': int(safety_forward), 'bicycle_safety_backward': int(safety_backward),
+            'foot': foot, 'foot_safety': foot_safety, 'max_speed': get_max_speed(tags),
+            'motorcar': get_motorcar(tags, highway, self.country_iso3),
+        }
+
+    def add_way(self, way_id: int, tags: dict, nodes: list[tuple[int, float, float]]) -> None:
+        """
+        Add the segments of one way.
+
+        Parameters
+        ----------
+        way_id : int
+        tags : dict
+            OSM tags of the way (not modified).
+        nodes : list of (node_id, lon, lat)
+            Ordered nodes with valid locations.
+        """
+        if len(nodes) < 2:
             return
+        a = self.way_attributes(tags)
+        if a is None:
+            return
+        for ref, lon, lat in nodes:
+            self.node_coordinates[ref] = (lon, lat)
 
-        # 3 GENERAL oneway (oneway, reverse)
-        attributes['oneway'], attributes['reversed'], tags = get_one_way(tags, attributes['highway'])
+        def row(osm_id, u, v, bicycle, bicycle_safety):
+            return (osm_id, u, v, a['highway'], a['one_way'], a['level'], a['lanes'], a['width'], bicycle,
+                    bicycle_safety, a['foot'], a['foot_safety'], a['max_speed'], a['motorcar'])
 
-        # 4 GENERAL lanes according to level
-        attributes['lanes'] = get_lanes(tags, attributes['level'], attributes['oneway'])
-
-        # 5 GENERAL width according to lanes
-        attributes['width'] = get_width(tags, attributes['lanes'], attributes['level'], self.country_iso3)
-
-        # 6 SPECIFIC bicycle with rules
-        attributes['bicycle_forward'], attributes['bicycle_backward'], attributes['bicycle_safety_forward'], attributes[
-            'bicycle_safety_backward'] = get_bicycle(tags, attributes['level'], self.country_iso3)
-        # use bicycle lane to create an alternate 
-
-        # 7 SPECIFIC footway with rules
-        attributes['foot'], attributes['foot_safety'] = get_foot(tags, attributes['highway'], attributes['level'],
-                                                                 self.country_iso3)
-        # 8 SPECIFIC motorcar with rules maxspeed
-        attributes['maxspeed'] = get_max_speed(tags)
-        attributes['motorcar'] = get_access(self.country_iso3, attributes['highway'], 'motorcar')
-
-        us = [i.ref for i in w.nodes][:-1]
-        vs = [i.ref for i in w.nodes][1:]
-
-        for i, (u, v) in enumerate(zip(us, vs)):
-            osm_id_prefix = '{0}-{1}'.format(osm_id, i)
-            if self.directed is False:
-                self.edges_tuples.append(
-                    (osm_id_prefix, u, v, attributes['highway'], attributes['oneway'], attributes['level'],
-                     attributes['lanes'], attributes['width'], attributes['bicycle_forward'],
-                     attributes['bicycle_safety_forward'],
-                     attributes['foot'], attributes['foot_safety'], attributes['maxspeed'], attributes['motorcar']))
+        cycle_level, foot_level = get_level('cycleway'), get_level('footway')
+        for i in range(len(nodes) - 1):
+            u, v = nodes[i][0], nodes[i + 1][0]
+            if u == v:
+                continue
+            osm_id = f'{way_id}-{i}'
+            if not self.directed:
+                self.edges_tuples.append(row(osm_id, u, v, a['bicycle_forward'] or a['bicycle_backward'],
+                                             max(a['bicycle_safety_forward'], a['bicycle_safety_backward'])))
+                continue
+            if not a['one_way']:
+                self.edges_tuples.append(row(osm_id, u, v, a['bicycle_forward'], a['bicycle_safety_forward']))
+                self.edges_tuples.append(row(osm_id + '-r', v, u, a['bicycle_backward'],
+                                             a['bicycle_safety_backward']))
+                continue
+            # one way: main arc in the allowed direction, contraflow cycle and foot arcs
+            if a['reversed']:
+                main = (v, u, a['bicycle_backward'], a['bicycle_safety_backward'])
+                contra = (u, v, a['bicycle_forward'], a['bicycle_safety_forward'])
             else:
-                if attributes['oneway'] is False:
-                    # add forward edge
-                    self.edges_tuples.append(
-                        (osm_id_prefix, u, v, attributes['highway'], attributes['oneway'], attributes['level'],
-                         attributes['lanes'], attributes['width'], attributes['bicycle_forward'],
-                         attributes['bicycle_safety_forward'],
-                         attributes['foot'], attributes['foot_safety'], attributes['maxspeed'], attributes['motorcar']))
-                    # add backward edge
-                    self.edges_tuples.append(
-                        (osm_id_prefix + '-r', v, u, attributes['highway'], attributes['oneway'], attributes['level'],
-                         attributes['lanes'], attributes['width'], attributes['bicycle_backward'],
-                         attributes['bicycle_safety_backward'],
-                         attributes['foot'], attributes['foot_safety'], attributes['maxspeed'], attributes['motorcar']))
-                else:
-                    # if we have to add only one direction BUT bike is authorize in the other way... or Foot...
-                    # depending on the country and the access, we add a reverse footway...
-                    if attributes['reversed'] is True:
-                        self.edges_tuples.append(
-                            (osm_id_prefix + '-1', v, u, attributes['highway'], attributes['oneway'],
-                             attributes['level'],
-                             attributes['lanes'], attributes['width'], attributes['bicycle_backward'],
-                             attributes['bicycle_safety_backward'],
-                             attributes['foot'], attributes['foot_safety'], attributes['maxspeed'],
-                             attributes['motorcar']))
-                        if attributes['bicycle_forward']:
-                            self.edges_tuples.append(
-                                (osm_id_prefix + '-b', u, v, 'cycleway', attributes['oneway'], get_level('cycleway'),
-                                 1, 1.5, attributes['bicycle_forward'],
-                                 attributes['bicycle_safety_forward'],
-                                 False, 0, 30, False))
-                        if attributes['foot']:
-                            self.edges_tuples.append(
-                                (osm_id_prefix + '-f', u, v, 'footway', attributes['oneway'], get_level('footway'),
-                                 1, 1.5, False,
-                                 -1,
-                                 True, 1, 30, False))
-                    else:
-                        self.edges_tuples.append(
-                            (osm_id_prefix, u, v, attributes['highway'], attributes['oneway'], attributes['level'],
-                             attributes['lanes'], attributes['width'], attributes['bicycle_forward'],
-                             attributes['bicycle_safety_forward'],
-                             attributes['foot'], attributes['foot_safety'],
-                             attributes['maxspeed'], attributes['motorcar']))
-                        if attributes['bicycle_backward']:
-                            self.edges_tuples.append(
-                                (osm_id_prefix + '-1b', v, u, 'cycleway', attributes['oneway'], get_level('cycleway'),
-                                 1, 1.5, attributes['bicycle_backward'],
-                                 attributes['bicycle_safety_backward'],
-                                 False, 0, 30, False))
-                        if attributes['foot']:
-                            self.edges_tuples.append(
-                                (osm_id_prefix + '-1f', v, u, 'footway', attributes['oneway'], get_level('footway'),
-                                 1, 1.5, False,
-                                 -1,
-                                 True, 1, 30, False))
+                main = (u, v, a['bicycle_forward'], a['bicycle_safety_forward'])
+                contra = (v, u, a['bicycle_backward'], a['bicycle_safety_backward'])
+            self.edges_tuples.append(row(osm_id, *main))
+            if contra[2]:
+                self.edges_tuples.append((osm_id + '-b', contra[0], contra[1], 'cycleway', True, cycle_level, 1.0,
+                                          1.5, True, contra[3], False, -1, CONTRAFLOW_CYCLE_SPEED, False))
+            if a['foot']:
+                self.edges_tuples.append((osm_id + '-f', contra[0], contra[1], 'footway', True, foot_level, 1.0,
+                                          1.5, False, -1, True, a['foot_safety'], CONTRAFLOW_FOOT_SPEED, False))
 
-    def osm_to_dataframes(self, project_to_meters=True):
-        logging.info('convert osm vertices tuple to dataframe')
-        # create the dataframe from tuples
-        df = pd.DataFrame.from_records(self.vertices_tuples, index='osm_id',
-                                       columns=['osm_id', 'longitude', 'latitude'])
-        df[['longitude', 'latitude']] = df[['longitude', 'latitude']].astype(float)
-        dfv = gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.longitude, df.latitude))
-        dfv.crs = "+proj=longlat +ellps=WGS84 +datum=WGS84 +no_defs"
-        self.projection = 4326
+    # ------------------------------------------------------------------ tables
 
-        if project_to_meters:
-            sample_coordinates = tuple(dfv[['longitude', 'latitude']].sample(n=1).to_numpy()[0])
-            self.projection = get_most_accurate_epsg(sample_coordinates)
-            logging.debug(
-                'projection for {}, {}: {}'.format(sample_coordinates[0], sample_coordinates[1], self.projection))
-            dfv.to_crs(epsg=self.projection, inplace=True)
-
-        geoms = dict(zip(dfv.index.to_list(), dfv['geometry'].to_list()))
-
-        logging.info('convert osm edges tuple to dataframe')
-        dfe = pd.DataFrame.from_records(self.edges_tuples, index='osm_id',
-                                             columns=['osm_id', 'u', 'v', 'highway', 'one_way', 'level', 'lanes',
-                                                      'width', 'bicycle', 'bicycle_safety',
-                                                      'foot', 'foot_safety', 'max_speed', 'motorcar'])
-        dfe['source'] = dfe.u.apply(geoms.get)
-        dfe['target'] = dfe.v.apply(geoms.get)
-        dfe['line'] = dfe.apply(lambda e: [e.source, e.target], axis=1)
-        dfe.dropna(inplace=True)
-        dfe['geometry'] = dfe.line.apply(LineString)
-        dfe.drop(columns=['source', 'target', 'line'], inplace=True)
-        self.dfe = gpd.GeoDataFrame(dfe, geometry='geometry')
-        self.dfe.crs = "EPSG:{0}".format(self.projection)
-
-    def processing_simplify(self):
+    def osm_to_dataframes(self, project_to_meters: bool = True,
+                          project_overwrite_epsg: int | None = None) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
         """
-        ATTENTION dataframe edge becomes geodataframe
+        Build the edge (``self.dfe``) and node (``self.dfv``) GeoDataFrames.
+
+        Parameters
+        ----------
+        project_to_meters : bool
+            Project geometries to a metric CRS (``self.projection`` is updated).
+        project_overwrite_epsg : int, optional
+            Metric CRS to use instead of the automatic choice of
+            :func:`policosm.utils.projections.get_most_accurate_epsg` (taken at
+            the centre of the extract).
+
+        Returns
+        -------
+        tuple
+            ``(edges, nodes)``, also stored in ``self.dfe`` and ``self.dfv``.
         """
-        logging.info('Simplify edges dataframe {}'.format(None if len(self.dfe) < 100000 else '(it can take a few hours for a large extract such a this one)'))
-        self.dfe = simplify_directed_as_dataframe(self.dfe)
+        source_crs = f'EPSG:{self.projection}'
+        ids = np.fromiter(self.node_coordinates.keys(), dtype=np.int64, count=len(self.node_coordinates))
+        coords = np.array(list(self.node_coordinates.values()), dtype=float).reshape(-1, 2)
+        nodes = pd.DataFrame({'longitude': coords[:, 0], 'latitude': coords[:, 1]},
+                             index=pd.Index(ids, name='osm_id'))
+        dfv = gpd.GeoDataFrame(nodes, geometry=gpd.points_from_xy(nodes.longitude, nodes.latitude), crs=source_crs)
 
-        logging.info('transform path into linestring')
-        geoms = dict(zip(self.dfv.index.to_list(), self.dfv['geometry'].to_list()))
-        self.dfe['line'] = self.dfe.path.apply(lambda p: [geoms.get(x) for x in p])
+        if project_to_meters and len(dfv):
+            if project_overwrite_epsg is not None:
+                self.projection = int(project_overwrite_epsg)
+            else:
+                minx, miny, maxx, maxy = dfv.total_bounds
+                self.projection = get_most_accurate_epsg(((minx + maxx) / 2.0, (miny + maxy) / 2.0))
+                logger.debug('projection chosen for the extract: EPSG:%s', self.projection)
+            dfv = dfv.to_crs(f'EPSG:{self.projection}')
+        elif project_to_meters and project_overwrite_epsg is not None:
+            self.projection = int(project_overwrite_epsg)
+            dfv = dfv.set_crs(f'EPSG:{self.projection}', allow_override=True)
+        self.dfv = dfv
 
-        logging.debug('dataframe array of point into linestring')
-        self.dfe['geometry'] = self.dfe.line.apply(LineString)
-        self.dfe.drop(columns=['path', 'line'], inplace=True)
-        self.dfe = gpd.GeoDataFrame(self.dfe, geometry='geometry')
-        self.dfe.crs = "EPSG:{0}".format(self.projection)
+        edges = pd.DataFrame.from_records(self.edges_tuples, columns=EDGE_COLUMNS).astype(_EDGE_DTYPES)
+        edges = edges.set_index('osm_id')
+        if len(edges):
+            xs = pd.Series(shapely.get_x(dfv.geometry.to_numpy()), index=dfv.index)
+            ys = pd.Series(shapely.get_y(dfv.geometry.to_numpy()), index=dfv.index)
+            u, v = edges['u'].to_numpy(), edges['v'].to_numpy()
+            line_coords = np.stack([np.column_stack([xs.reindex(u).to_numpy(), ys.reindex(u).to_numpy()]),
+                                    np.column_stack([xs.reindex(v).to_numpy(), ys.reindex(v).to_numpy()])], axis=1)
+            geometry = shapely.linestrings(line_coords)
+        else:
+            geometry = []
+            logger.info('this extract contains no roads')
+        edges['layer'] = 'road'  # see policosm.geoNetworks.layers
+        self.dfe = gpd.GeoDataFrame(edges, geometry=geometry, crs=dfv.crs)
+        return self.dfe, self.dfv
+
+    def processing_simplify(self) -> gpd.GeoDataFrame:
+        """
+        Merge chains of degree-2 nodes into single edges (see :mod:`policosm.geoNetworks.simplify`).
+
+        The edge table becomes indexed by ``edge_id`` with a ``path`` column
+        listing the merged node ids.  Call :meth:`osm_to_dataframes` first.
+        """
+        if self.dfe is None:
+            raise RuntimeError('call osm_to_dataframes() before processing_simplify()')
+        from policosm.geoNetworks.simplify import simplify_directed_as_dataframe, simplify_undirected_as_dataframe
+
+        if len(self.dfe) > 100_000:
+            logger.info('simplifying %d edges, this can take a while', len(self.dfe))
+        simplify = simplify_directed_as_dataframe if self.directed else simplify_undirected_as_dataframe
+        crs = self.dfe.crs
+        self.dfe = simplify(self.dfe)
+        if self.dfe.crs is None and crs is not None:
+            self.dfe = self.dfe.set_crs(crs)
+        return self.dfe
+
+    # ------------------------------------------------------------------ filters
+
+    def _filter(self, column: str) -> gpd.GeoDataFrame:
+        if self.dfe is None:
+            raise RuntimeError('call osm_to_dataframes() first')
+        return self.dfe.loc[self.dfe[column].astype(bool)]
+
+    def motorcar_ways_only(self) -> gpd.GeoDataFrame:
+        """Edges where motor cars are allowed."""
+        return self._filter('motorcar')
 
     def motocar_ways_only(self) -> gpd.GeoDataFrame:
-        """
-        :return: edges geodataframe where motocar are allowed
-        """
-        return self.dfe.loc[self.dfe.motocar == 1]
+        """Deprecated misspelled alias of :meth:`motorcar_ways_only`."""
+        return self.motorcar_ways_only()
 
     def bicycle_ways_only(self) -> gpd.GeoDataFrame:
-        """
-        :return: edges geodataframe where bicycle are allowed
-        """
-        return self.dfe.loc[self.dfe.bicycle == 1]
+        """Edges where cycling is allowed."""
+        return self._filter('bicycle')
 
     def foot_ways_only(self) -> gpd.GeoDataFrame:
-        """
-        :return: edges geodataframe where bicycle are allowed
-        """
-        return self.dfe.loc[self.dfe.foot == 1]
-
-
-if __name__ == "__main__":
-    logging.getLogger().setLevel(logging.DEBUG)
-    logging.info('Start processing')
-    roads = Roads(directed=True, country_iso3='fra')
-    roads.apply_file('../tests/01249.pbf', locations=True)
-    roads.osm_to_dataframes()
-    print(roads.dfe.head(n=2))
-    #roads.projection = 3949
-    #roads.dfe = geodataframe_read_geoparquet('/Users/fabien/Dropbox/Urban Data Hackathon/France-city-network/Paris-Directed-network/ile-cite-directed-edges.geoparquet')# roads.osm_to_dataframes()
-    #roads.dfv = geodataframe_read_pickle('paris-vertices.pkl',roads.projection)
-
-    logging.info('dataframe info - {}'.format(roads.dfe.info()))
-    roads.dfe = simplify_directed_as_dataframe(roads.dfe)
-    logging.info('dataframe info - {}'.format(roads.dfe.info()))
-    geodataframe_to_geoparquet(roads.dfe, '/Users/fabien/Dropbox/Urban Data Hackathon/France-city-network/Paris-Directed-network/01249.geoparquet')
+        """Edges where walking is allowed."""
+        return self._filter('foot')

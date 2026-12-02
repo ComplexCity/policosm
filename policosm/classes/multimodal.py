@@ -1,258 +1,394 @@
-#!/usr/bin/python3
-# -*- coding: utf-8 -*-
-'''
-In progress since June 2018 in ComplexCity Lab
+"""
+Multimodal (walk + public transport) network.
 
+Created in June 2018 in ComplexCity Lab, rewritten in 2026.
 @author: github.com/fpfaende
 
-Object :
-	From opendata website (OpenStreetMap), we draw transportation network
-
-Parameters :
-	OSM File
-	User criterias
-
-Processing method :
-	First, the file is parsed
-	Then, the transportation graph is drawn 
-	Finnaly, we add road network and merge the two graphs into one
-
-Returns :
-	Graphe multimodal
-
-'''
-
-import sys
-
-sys.path.insert(0, '/Users/fabien/Documents/workspace/github/policosm')
-
-import policosm.geoNetworks.accessible_travelling_zone as acc
-import policosm.geoNetworks.draw_isochrone as drw
-
-from policosm.functions.getRtree import *
-from policosm.geoNetworks.clean import clean
-from policosm.extractors.policosmsax import *
-from policosm.classes.transportation import *
-from policosm.geoNetworks.linkNewNodes import linkNode_OSM_Rtree
-
-
-def rescale_esthetic (graph) :
-
-	to_add = {}
-	graph_edges = list(graph.edges(keys=True,data=True))
-
-	for element in graph_edges :
-		if 'special' in element[3] and element[3]['special'] == 'Boundary' :
-			to_add[(element[0],element[1],element[2])] = {'weight':1}
-		else :
-			to_add[(element[0],element[1],element[2])] = {'weight':0.1}
-
-	nx.set_edge_attributes(graph, to_add)
-
-	return graph
-
-
-def linkToRoads (tr_Graph,road_Graph,filename,rTree, dict_of_edge_id, csvfile) :
-
-	tr_Utilization = nx.get_node_attributes(tr_Graph,'utilisation')
-	r = rTree
-	Road_Edges = list(road_Graph.edges)
-
-	for key,value in tr_Utilization.items() :
-
-		if ((value == 'Bus Station') or  (value == 'Tramway Station') or (value == 'Subway Entrance') or (value == 'Created Subway Entrance')) and not( 'rTreeD' in road_Graph.nodes[key]):
-			#print "Link to ", key
-			node_to_link = key
-
-			if value == 'Created Subway Entrance' :
-				R = linkNode_OSM_Rtree(tr_Graph, node_to_link, dict_of_edge_id, diriged = True, details = False, rtreefile=r, csvfile=csvfile)
-			else :
-				R = linkNode_OSM_Rtree(tr_Graph, node_to_link, dict_of_edge_id, diriged = True, details = False, rtreefile=r, csvfile=csvfile)
-			
-			if type(R) == int :
-				print "RTREE LINK ERROR FOR ", key
-				continue
-
-			tr_Graph, new_node = R[0], R[1]
-			time = tla.time_travelling(tr_Graph.nodes[new_node]['longitude'],tr_Graph.nodes[node_to_link]['longitude'],tr_Graph.nodes[new_node]['latitude'],tr_Graph.nodes[node_to_link]['latitude'], 'pedestrian')
-			to_value = 'Pedestrian_' + value + '-Road'
-			tr_Graph.add_edge(new_node,node_to_link,type_mobility = to_value, level_analysis=-1, time_travel = time)
-			tr_Graph.add_edge(node_to_link,new_node,type_mobility = to_value, level_analysis=-1, time_travel = time)
-			
-			if value == 'Created Subway Entrance' :
-				print "HERE", key, tr_Graph[key], R[2], R[3], tr_Graph.has_edge(R[2],R[3]), tr_Graph.has_edge(R[3],R[2]), tr_Graph.has_edge(R[2],new_node), tr_Graph.has_edge(new_node,R[3]),tr_Graph.has_edge(R[3],new_node), tr_Graph.has_edge(new_node,R[2])
-
-			dict_of_edge_id, r = R[4], R[5]
-		else :
-			continue
-	return tr_Graph
-
-def cityMobility(filename, transportationGraph = False):
-
-	Mobility_Graph = nx.MultiDiGraph()
-	csvfile = open('not_treed_edges.csv','w')
-
-	transportation = Transportation()
-	transport_data = je_parse(filename)
-
-	transportation.nodes, transportation.ways, transportation.relations = transport_data[0], transport_data[1], transport_data[2]
-
-	transportation.draw_bounds()
-	bounds_Grpah = transportation.get_Bounds()
-	
-	transportation.transportation_Analysis()
-	mobility_Graph = transportation.getGraph()
-
-	if transportationGraph :
-		print "WRITING TRANSPORTATION GRAPH"
-		nx.write_gexf(mobility_Graph, '/home/alex/Bureau/TransportOnly-toulouse-30-8tr.gexf')
-		print "FILE COMPLETE"
-
-	mobility_Graph = clean(mobility_Graph)
-
-	print transportation.nodes_residue, " NODES SKIPPED"
-
-	transportation.draw_roads()
-	rd_graph = transportation.get_Roads()
-	rd_graph = clean(rd_graph)
-
-	print "Creating rTree for road graph"
-	r = getGraphRtree(rd_graph, generator='edges', filename = None, interleaved=True)
-	print "Creating rTree complete"
-
-	dict_of_edge_id = {}
-	for i, (nodea, nodeb, key) in enumerate(rd_graph.edges(keys=True)) :
-		dict_of_edge_id[ str(nodea) + '-' + str(nodeb) + '-' + str(key) ] = i
-
-	print "Linking", len(transportation.to_eulerian) ,"wayless relations"
-	for key,value in transportation.to_eulerian.items() :
-		if value == {} :
-			print "No treatment for", key, "empty dictionnary"
-			continue
-		else :
-			print "LINE IN PROGRESS : ", key
-			R = tla.eulerian(rd_graph,value,key,r,dict_of_edge_id,csvfile)
-			rd_graph, dict_of_edge_id, r = R[0], R[1], R[2]
-
-	print "Merging the two graphs"
-	nds = list( mobility_Graph.nodes )
-	edg = list( mobility_Graph.edges(keys=True) )
-	liste = []
-	for k in range ( len(nds) ):
-		liste.append( (nds[k],mobility_Graph.nodes[nds[k]]) )
-	rd_graph.add_nodes_from( liste )	
-	liste = []
-	for k in range ( len(edg) ):
-		liste.append( (edg[k][0], edg[k][1],mobility_Graph[ edg[k][0] ][ edg[k][1] ][ edg[k][2] ]) )
-	rd_graph.add_edges_from( liste )
-
-	mobility_Graph = rd_graph
-
-
-	print "Linking Transportation-Roads"
-	mobility_Graph = linkToRoads(mobility_Graph,rd_graph,filename,r, dict_of_edge_id, csvfile)
-
-	filer = open('report_dict_ids.csv', 'w')
-	for key, value in dict_of_edge_id.items() :
-		txt = str(key) + ";" + str(value)
-		filer.write(txt.encode('utf-8'))
-	filer.close()
-
-	csvfile.close()
-
-	transportation.draw_bounds()
-	bounds_Grpah = transportation.get_Bounds()
-
-	if False :
-		print "WRITING BOUNDS GRAPH"
-		nx.write_gexf(bounds_Grpah, '/home/alex/Bureau/Bounds-lyon-30-8tr.gexf')
-		print "FILE COMPLETE"
-
-	print "ADDING BOUNDS", len( mobility_Graph.nodes ), len( mobility_Graph.edges )
-	nds = list( bounds_Grpah.nodes )
-	edg = list( bounds_Grpah.edges(data=True) )
-	liste = []
-	print len(nds), len(edg)
-	for k in range ( len(nds) ):
-		liste.append( (nds[k],bounds_Grpah.nodes[nds[k]]) )
-	mobility_Graph.add_nodes_from( liste )	
-	liste = []
-	for ddd,aaa,datas in edg :
-		liste.append( (ddd, aaa, datas ) )
-	mobility_Graph.add_edges_from( liste )
-	print "BOUNDS ADDED", len( mobility_Graph.nodes ), len( mobility_Graph.edges )
-
-	return mobility_Graph
-
-
-def city_bounds (filename) :
-
-	Mobility_Graph = nx.MultiDiGraph()
-
-	transportation = Transportation()
-	transport_data = je_parse(filename)
-
-	transportation.nodes, transportation.ways, transportation.relations = transport_data[0], transport_data[1], transport_data[2]
-
-	Mobility_Graph = draw_boundaries(Mobility_Graph, transportation.nodes, transportation.ways)
-
-
-
-if __name__ == "__main__":
-
-	only = True
-	if only :
-		os.chdir('/home/alex/Bureau/data-test')
-
-		graphs = cityMobility('/home/alex/Bureau/data-test/lille-total.osm', transportationGraph = True)
-		#graphs = cityMobility('/media/alex/9A22-3B35/graphs/marseille-total.osm', transportationGraph = True)
-
-		add_accessibility = True
-		if add_accessibility :
-			print "ADD ACCESSIBILITY 30 MINUTES"
-			dep = 0
-			while not dep in list(graphs.nodes) :
-				dep = int(input("Saisissez le noeud de départ : "))
-			to_add = acc.application(dep, graph = graphs)
-			nx.set_node_attributes(graphs,to_add)
-
-		add_isochrone = False
-		if add_isochrone :
-			dep = int(input("Saisissez le noeud de départ (isochrone) : "))
-			graphs = drw.isochrone(dep, graph = graphs)
-
-		print "RESCALING..."
-		graphs = rescale_esthetic(graphs)
-
-		print "WRITING FINAL GRAPH"
-		nx.write_gexf(graphs, '/home/alex/Bureau/data-test/lille-31-8tr.gexf')
-
-	else :
-
-		L = os.listdir('/media/alex/9A22-3B35/policosm_data')
-
-		for k in range (len(L)) :
-			print L[k]
-
-			graphs = cityMobility('/media/alex/9A22-3B35/policosm_data/' + L[k] , transportationGraph = False)
-			#graphs = cityMobility('/media/alex/9A22-3B35/graphs/marseille-total.osm', transportationGraph = True)
-
-			add_accessibility = True
-			if add_accessibility :
-				print "ADD ACCESSIBILITY 30 MINUTES"
-				dep = 0
-				while not dep in list(graphs.nodes) :
-					dep = int(input("Saisissez le noeud de départ : "))
-				to_add = acc.application(dep, graph = graphs)
-				nx.set_node_attributes(graphs,to_add)
-
-			add_isochrone = False
-			if add_isochrone :
-				dep = int(input("Saisissez le noeud de départ (isochrone) : "))
-				graphs = drw.isochrone(dep, graph = graphs)
-
-			print "RESCALING..."
-			graphs = rescale_esthetic(graphs)
-
-			print "WRITING FINAL GRAPH"
-			nx.write_gexf(graphs, '/media/alex/9A22-3B35/policosm_results/' + L[k][0:-4] +'.gexf')
+The network is a directed policosm edge table where every row carries a
+travel ``time`` in seconds and a ``kind``:
+
+``walk``
+    pedestrian street segments, in both directions
+    (``time = length / walk_speed``).
+``connector``
+    the branch between a physical stop and the street, in both directions.
+    Stops are linked exactly like buildings: the nearest walkable edge is
+    split at the projection of the stop
+    (:func:`policosm.geoNetworks.add_nodes.add_nodes`).  Stops that are
+    already walk nodes need no connector.
+``board``
+    physical stop -> route-stop node; ``time`` is the expected waiting time
+    (half the headway when the route has an ``interval`` tag, otherwise a
+    per-mode default).
+``ride``
+    route-stop node -> next route-stop node of the same route
+    (``time = travel_time`` of the transit edge).
+``alight``
+    route-stop node -> physical stop, ``time = 0``.
+
+Each (route, stop) pair is a node of its own, so changing line costs a new
+waiting time while staying on the same vehicle does not.  These *route-stop*
+nodes get fresh integer ids larger than every id of the input tables; the
+mapping is available in :attr:`MultimodalNetwork.route_stops`.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import shapely
+from scipy.spatial import cKDTree
+from shapely.geometry import LineString, Point
+from shapely.geometry.base import BaseGeometry
+
+from policosm._backend import build_compact_graph, shortest_distances
+from policosm.geoNetworks.add_nodes import add_nodes
+from policosm.geoNetworks.components import connect_components
+from policosm.geoNetworks.convert import nodes_from_edges, validate_edges
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["DEFAULT_WALK_SPEED_M_S", "DEFAULT_WAITING_TIMES_S", "EDGE_KINDS", "KIND_LAYERS", "MultimodalNetwork"]
+
+DEFAULT_WALK_SPEED_M_S = 1.33
+
+#: expected waiting time in seconds when the route has no ``interval`` tag
+DEFAULT_WAITING_TIMES_S = {
+    "bus": 450.0,
+    "trolleybus": 450.0,
+    "tram": 300.0,
+    "light_rail": 300.0,
+    "subway": 120.0,
+    "monorail": 120.0,
+    "train": 600.0,
+    "ferry": 900.0,
+    "funicular": 300.0,
+    "default": 450.0,
+}
+
+EDGE_KINDS = ("walk", "connector", "board", "ride", "alight")
+
+_COLUMNS = ["u", "v", "kind", "mode", "route_id", "length", "time", "geometry"]
+#: layer of each edge kind (see policosm.geoNetworks.layers)
+KIND_LAYERS = {"walk": "road", "ride": "transit", "connector": "virtual", "board": "virtual", "alight": "virtual"}
+
+
+def _check_ids(*arrays) -> None:
+    for array in arrays:
+        if len(array) and not pd.api.types.is_integer_dtype(np.asarray(array)):
+            raise TypeError("node ids of the walk and transit tables must be integers")
+
+
+class MultimodalNetwork:
+    """
+    Combine a walking network with public transport into one time-weighted graph.
+
+    Parameters
+    ----------
+    walk_speed : float
+        Pedestrian speed in m/s (default 1.33 m/s, 4.8 km/h).
+    waiting_times : dict, optional
+        Expected waiting time in seconds per mode, overriding
+        :data:`DEFAULT_WAITING_TIMES_S` (key ``"default"`` for unknown modes).
+    max_connection_distance : float or None
+        Stops farther than this (metres) from every walkable edge are left
+        unconnected (they are logged and listed in :attr:`unconnected_stops`);
+        ``None`` links every stop.
+    foot_column : str
+        Column of the walk table telling if pedestrians are allowed; rows
+        where it is falsy or <= 0 are dropped.  Ignored if absent.
+    connect_walk_components : bool
+        Join every walking component to the main one with ``virtual``
+        connectors (:func:`policosm.geoNetworks.components.connect_components`)
+        so that every walk node, building and stop can be reached on foot.
+
+    Attributes
+    ----------
+    edges : GeoDataFrame
+        The multimodal edge table (see module documentation).
+    route_stops : DataFrame
+        Indexed by route-stop node id: ``route_id``, ``stop_id``,
+        ``sequence``, ``mode``.
+    unconnected_stops : list
+        Physical stop ids that could not be linked to the walk network.
+    stop_links : DataFrame
+        Output mapping of :func:`~policosm.geoNetworks.add_nodes.add_nodes`
+        for the stops (indexed by stop id: ``node_id``, ``edge``,
+        ``projection_node``, ``distance``).
+
+    Examples
+    --------
+    >>> network = MultimodalNetwork().build(walk_edges, transport.transit_edges)  # doctest: +SKIP
+    >>> times = network.travel_times([origin_node], cutoff=1800)  # doctest: +SKIP
+    """
+
+    def __init__(self, walk_speed: float = DEFAULT_WALK_SPEED_M_S, waiting_times: dict | None = None,
+                 max_connection_distance: float | None = 300.0, foot_column: str = "foot",
+                 connect_walk_components: bool = True):
+        if walk_speed <= 0:
+            raise ValueError("walk_speed must be positive")
+        if max_connection_distance is not None and max_connection_distance < 0:
+            raise ValueError("max_connection_distance must be non-negative")
+        self.walk_speed = float(walk_speed)
+        self.waiting_times = {**DEFAULT_WAITING_TIMES_S, **(waiting_times or {})}
+        self.max_connection_distance = None if max_connection_distance is None else float(max_connection_distance)
+        self.foot_column = foot_column
+        self.connect_walk_components = bool(connect_walk_components)
+        self.stop_links: pd.DataFrame | None = None
+        self.edges: gpd.GeoDataFrame | None = None
+        self.route_stops: pd.DataFrame | None = None
+        self.unconnected_stops: list = []
+        self._walk_nodes: gpd.GeoDataFrame | None = None
+        self._walk_tree: cKDTree | None = None
+        self._graph = None
+
+    # -- building ------------------------------------------------------------
+
+    def waiting_time(self, mode: str, headway: float | None = None) -> float:
+        """Expected waiting time (s): half of *headway* when known, else the per-mode default."""
+        if headway is not None and np.isfinite(headway) and headway > 0:
+            return float(headway) / 2.0
+        return float(self.waiting_times.get(mode, self.waiting_times["default"]))
+
+    def _walkable(self, walk_edges: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+        """Rows of *walk_edges* open to pedestrians, joined into one component if requested."""
+        walk = walk_edges
+        if self.foot_column in walk.columns:
+            values = walk[self.foot_column].map(lambda x: float(x) if isinstance(x, (bool, int, float, np.number))
+                                                else np.nan)
+            allowed = values.fillna(0.0) > 0
+            walk = walk.loc[allowed.to_numpy()]
+        if self.connect_walk_components and len(walk):
+            walk = connect_components(walk)
+        return walk
+
+    def _link_stops(self, walk: gpd.GeoDataFrame, stop_points: dict) -> gpd.GeoDataFrame:
+        """Branch every stop that is not a walk node to its nearest walkable edge (like buildings)."""
+        self.unconnected_stops = []
+        walk_ids = set(walk["u"]).union(walk["v"])
+        candidates = {stop: point for stop, point in stop_points.items() if stop not in walk_ids}
+        empty = pd.DataFrame(columns=["node_id", "edge", "projection_node", "distance"])
+        self.stop_links = empty
+        if not candidates:
+            return walk.assign(_stop_branch=False)
+        if len(walk) == 0:
+            self.unconnected_stops = list(candidates)
+            logger.warning("%d stops left unconnected: empty walk network", len(candidates))
+            return walk.assign(_stop_branch=False)
+        points = gpd.GeoSeries([Point(p) for p in candidates.values()], index=list(candidates), crs=walk.crs)
+        linked, mapping = add_nodes(walk.assign(_stop_branch=False), points, point_ids=list(candidates),
+                                    max_distance=self.max_connection_distance,
+                                    connector_attributes={"_stop_branch": True})
+        mapping.index.name = "stop_id"
+        self.stop_links = mapping
+        self.unconnected_stops = mapping.index[mapping["node_id"].isna()].tolist()
+        if self.unconnected_stops:
+            logger.warning("%d stops farther than %.0f m from the walk network were not connected: %s",
+                           len(self.unconnected_stops), self.max_connection_distance, self.unconnected_stops[:10])
+        linked["_stop_branch"] = linked["_stop_branch"].fillna(False).astype(bool)
+        return linked
+
+    def _walk_table(self, walk: gpd.GeoDataFrame) -> pd.DataFrame:
+        geoms = walk.geometry.to_numpy()
+        lengths = shapely.length(geoms)
+        forward = pd.DataFrame({"u": walk["u"].to_numpy(), "v": walk["v"].to_numpy(), "geometry": geoms,
+                                "length": lengths})
+        backward = pd.DataFrame({"u": walk["v"].to_numpy(), "v": walk["u"].to_numpy(),
+                                 "geometry": shapely.reverse(geoms), "length": lengths})
+        table = pd.concat([forward, backward], ignore_index=True)
+        layer = (walk["layer"].astype(object).where(walk["layer"].notna(), "road").to_numpy()
+                 if "layer" in walk.columns else np.full(len(walk), "road", dtype=object))
+        table["layer"] = np.concatenate([layer, layer])
+        branch = walk["_stop_branch"].to_numpy(dtype=bool) if "_stop_branch" in walk.columns \
+            else np.zeros(len(walk), dtype=bool)
+        table["kind"] = np.where(np.concatenate([branch, branch]), "connector", "walk")
+        table["mode"], table["route_id"] = "walk", pd.NA
+        table["time"] = table["length"] / self.walk_speed
+        return table
+
+    def build(self, walk_edges: gpd.GeoDataFrame, transit_edges: gpd.GeoDataFrame) -> "MultimodalNetwork":
+        """
+        Build :attr:`edges` from a walk edge table and a transit edge table.
+
+        Parameters
+        ----------
+        walk_edges : GeoDataFrame
+            Policosm edge table (``u``, ``v``, ``geometry``, optional
+            ``foot``) in a projected CRS.  Each row is walkable both ways.
+            Its ``layer`` column is kept (e.g. ``virtual`` building branches
+            from :func:`~policosm.geoNetworks.add_nodes.add_nodes`); rows
+            without a layer are ``road``.
+        transit_edges : GeoDataFrame
+            Output of :class:`policosm.classes.transportation.Transportation`
+            (``transit_edges``) or any table with ``u``, ``v`` (stop ids),
+            ``route_id``, ``mode``, ``travel_time`` and geometry; optional
+            ``sequence``, ``headway``, ``u_role``, ``v_role``.  Reprojected to
+            the walk CRS if needed.
+
+        Returns
+        -------
+        MultimodalNetwork
+            ``self``, for chaining.
+        """
+        validate_edges(walk_edges, require_projected=True)
+        validate_edges(transit_edges)
+        if walk_edges.crs is None:
+            raise ValueError("walk_edges must have a projected CRS")
+        missing = {"route_id", "mode", "travel_time"} - set(transit_edges.columns)
+        if missing:
+            raise ValueError(f"transit_edges is missing column(s): {sorted(missing)}")
+        if transit_edges.crs is not None and transit_edges.crs != walk_edges.crs:
+            transit_edges = transit_edges.to_crs(walk_edges.crs)
+        _check_ids(walk_edges["u"], walk_edges["v"], transit_edges["u"], transit_edges["v"])
+
+        sort_columns = ["route_id", "sequence"] if "sequence" in transit_edges.columns else ["route_id"]
+        transit = transit_edges.sort_values(sort_columns, kind="stable")
+        stop_points: dict = {}
+        for u, v, geom in zip(transit["u"], transit["v"], transit.geometry):
+            stop_points.setdefault(u, geom.coords[0])
+            stop_points.setdefault(v, geom.coords[-1])
+        walkable = self._link_stops(self._walkable(walk_edges), stop_points)
+        walk = self._walk_table(walkable)
+        walk_node_ids = set(walk["u"]).union(walk["v"])
+        walk_nodes = nodes_from_edges(walkable) if len(walkable) else nodes_from_edges(walk_edges)
+        walk_nodes = walk_nodes.loc[walk_nodes.index.isin(walk_node_ids)]
+        self._walk_nodes = walk_nodes
+        self._walk_tree = cKDTree(np.column_stack([walk_nodes["x"], walk_nodes["y"]])) if len(walk_nodes) else None
+
+        ids = [walkable["u"].to_numpy(), walkable["v"].to_numpy(), transit_edges["u"].to_numpy(),
+               transit_edges["v"].to_numpy()]
+        all_ids = np.concatenate([np.asarray(a, dtype=np.int64) for a in ids]) if any(len(a) for a in ids) else []
+        next_id = int(np.abs(all_ids).max()) + 1 if len(all_ids) else 1
+
+        ride_rows, route_stop_rows = [], []
+        has_roles = {"u_role", "v_role"} <= set(transit.columns)
+        for route_id, group in transit.groupby("route_id", sort=False):
+            previous_v, previous_node = None, None
+            for sequence, row in enumerate(group.itertuples(index=False)):
+                geom = row.geometry
+                start, end = geom.coords[0], geom.coords[-1]
+                headway = getattr(row, "headway", np.nan)
+                if previous_node is not None and previous_v == row.u:
+                    u_node = previous_node
+                else:
+                    u_node = next_id
+                    next_id += 1
+                    route_stop_rows.append((u_node, route_id, row.u, sequence, row.mode, headway,
+                                            row.u_role if has_roles else "stop", start))
+                v_node = next_id
+                next_id += 1
+                route_stop_rows.append((v_node, route_id, row.v, sequence + 1, row.mode, headway,
+                                        row.v_role if has_roles else "stop", end))
+                ride_rows.append((u_node, v_node, "ride", row.mode, route_id, float(geom.length),
+                                  float(row.travel_time), geom))
+                previous_v, previous_node = row.v, v_node
+
+        route_stops = pd.DataFrame(route_stop_rows, columns=["node_id", "route_id", "stop_id", "sequence", "mode",
+                                                              "headway", "role", "point"])
+        transfer_rows = []
+        for node_id, route_id, stop_id, _seq, mode, headway, role, point in route_stop_rows:
+            stub = LineString([point, point])
+            role = role if isinstance(role, str) else "stop"
+            if not role.endswith("exit_only"):
+                transfer_rows.append((stop_id, node_id, "board", mode, route_id, 0.0,
+                                      self.waiting_time(mode, headway), stub))
+            if not role.endswith("entry_only"):
+                transfer_rows.append((node_id, stop_id, "alight", mode, route_id, 0.0, 0.0, stub))
+
+        tables = [walk[_COLUMNS]]
+        for rows in (ride_rows, transfer_rows):
+            if rows:
+                tables.append(pd.DataFrame(rows, columns=_COLUMNS))
+        edges = pd.concat(tables, ignore_index=True)
+        edges["route_id"] = edges["route_id"].astype("Int64")
+        layer = edges["kind"].map(KIND_LAYERS)
+        layer.iloc[:len(walk)] = walk["layer"].to_numpy()  # walk rows keep their input layer
+        edges.insert(edges.columns.get_loc("kind") + 1, "layer", layer)
+        self.edges = gpd.GeoDataFrame(edges, geometry="geometry", crs=walk_edges.crs)
+        self.route_stops = route_stops.drop(columns=["point", "headway", "role"]).set_index("node_id")
+        self._graph = None
+        logger.info("multimodal network: %d edges (%s)", len(self.edges),
+                    self.edges["kind"].value_counts().to_dict())
+        return self
+
+    # -- querying ------------------------------------------------------------
+
+    def _compact(self, rules=None):
+        if self.edges is None:
+            raise RuntimeError("call build() first")
+        if rules is not None:
+            from policosm.geoNetworks.layers import layer_weights
+
+            weighted = layer_weights(self.edges, rules, default="time")
+            all_nodes = pd.unique(np.concatenate([self.edges["u"].to_numpy(), self.edges["v"].to_numpy()]))
+            return build_compact_graph(weighted["u"].to_numpy(), weighted["v"].to_numpy(),
+                                       weighted["cost"].to_numpy(dtype=float), directed=True, nodes=all_nodes)
+        if self._graph is None:
+            self._graph = build_compact_graph(self.edges["u"].to_numpy(), self.edges["v"].to_numpy(),
+                                              self.edges["time"].to_numpy(dtype=float), directed=True)
+        return self._graph
+
+    def travel_times(self, origins: Iterable, cutoff: float | None = None, backend: str = "auto",
+                     include_route_stops: bool = False, rules: dict | None = None) -> pd.Series:
+        """
+        Fastest travel time (s) from the nearest of *origins* to every reachable node.
+
+        Parameters
+        ----------
+        origins : iterable of node ids or shapely Points
+            Points are linked to their nearest walk node; the straight-line
+            walk to it (at ``walk_speed``) is added to the times.  Points
+            farther than ``max_connection_distance`` are ignored.
+        cutoff : float, optional
+            Maximum travel time in seconds.
+        backend : {"auto", "scipy", "graph_tool"}
+        include_route_stops : bool
+            Also return the virtual route-stop nodes.
+        rules : dict, optional
+            Layer-specific costs (see :func:`policosm.geoNetworks.layers.layer_weights`);
+            layers not listed keep their ``time``.  Examples:
+            ``{"transit": None}`` walks only, ``{"virtual": lambda r: r.time + 60}``
+            adds one minute to every connection and boarding.
+
+        Returns
+        -------
+        pandas.Series
+            Travel times indexed by node id (only reachable nodes), sorted
+            by time, named ``time``.
+        """
+        graph = self._compact(rules)
+        if isinstance(origins, (BaseGeometry, int, np.integer)):
+            origins = [origins]
+        if isinstance(origins, gpd.GeoSeries):
+            if origins.crs is not None and origins.crs != self.edges.crs:
+                origins = origins.to_crs(self.edges.crs)
+            origins = list(origins)
+        sources, offsets = [], []
+        for origin in origins:
+            if isinstance(origin, BaseGeometry):
+                if self._walk_tree is None:
+                    continue
+                distance, position = self._walk_tree.query([origin.x, origin.y], k=1)
+                if self.max_connection_distance is not None and distance > self.max_connection_distance:
+                    logger.warning("origin %s is %.0f m from the walk network: ignored", origin.wkt, distance)
+                    continue
+                node = self._walk_nodes.index[position]
+                offset = float(distance) / self.walk_speed
+            else:
+                node, offset = origin, 0.0
+            if node not in graph.position:
+                raise KeyError(f"origin node {node!r} is not in the multimodal network")
+            sources.append(graph.position[node])
+            offsets.append(offset)
+        if not sources:
+            return pd.Series([], dtype=float, name="time", index=pd.Index([], name="node_id"))
+        dist = shortest_distances(graph, sources, offsets=offsets, cutoff=cutoff, backend=backend)
+        reachable = np.isfinite(dist)
+        times = pd.Series(dist[reachable], index=pd.Index(graph.node_ids[reachable], name="node_id"), name="time")
+        if not include_route_stops:
+            times = times.loc[~times.index.isin(self.route_stops.index)]
+        return times.sort_values(kind="stable")

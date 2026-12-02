@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "policosm"
+version = "0.2.0"
+description = "Extract, explore, analyse and draw OpenStreetMap based city extracts: roads, buildings, green spaces and public transport as GeoDataFrames and networks."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Fabien Pfaender" }]
+requires-python = ">=3.10"
+keywords = ["openstreetmap", "osm", "graph", "network", "street network", "isochrone", "urban analysis"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "shapely>=2.0",
+    "pyproj>=3.4",
+    "geopandas>=0.14",
+    "networkx>=3.0",
+    "osmium>=3.6",
+    "utm>=0.7",
+]
+
+[project.optional-dependencies]
+kde = ["scikit-learn>=1.2"]
+parquet = ["pyarrow>=10"]
+plot = ["matplotlib>=3.6"]
+# graph-tool is not on PyPI (install it with conda or your OS package manager);
+# policosm uses it automatically for shortest paths when it is importable.
+dev = ["pytest>=7", "pytest-cov", "scikit-learn>=1.2", "pyarrow>=10", "matplotlib>=3.6"]
+
+[project.urls]
+Homepage = "https://github.com/ComplexCity/policosm"
+
+[project.scripts]
+policosm = "policosm.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["policosm*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -ra -p no:dash"
+norecursedirs = ["data", ".ipynb_checkpoints", "env", ".venv", "examples"]
+filterwarnings = [
+    "ignore::DeprecationWarning:osmium.*",
+]
+markers = [
+    "integration: tests parsing the bundled OSM extracts in tests/data",
+]

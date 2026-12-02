@@ -1,13 +1,7 @@
-#!/usr/bin/python
-# -*- coding: utf-8 -*-
-
 """
-Created in June 2016 in ComplexCity Lab
+Small catalogue of reference cities (INSEE codes) used by examples.
 
-@author: github.com/fpfaende
-
-what it does
-define integer roads levels according to highway tag in open street map
+Created in June 2016 in ComplexCity Lab, @author: github.com/fpfaende
 """
 
 cities = {'France': [
@@ -18,15 +12,15 @@ cities = {'France': [
 }
 
 
-def get_cities():
-    for country in cities:
-        print(country)
-        for name, code in cities[country]:
-            print('\t', name, code)
+def get_cities() -> dict[str, list[tuple[str, str]]]:
+    """Return the catalogue as ``{country: [(name, code), ...]}`` (a copy)."""
+    return {country: list(entries) for country, entries in cities.items()}
 
 
-def get_cities_PBF(city):
-    for country in cities:
-        for name, code in cities[country]:
+def get_cities_PBF(city: str) -> str | None:
+    """Return the ``<code>.pbf`` file name for *city* (case insensitive), None if unknown."""
+    for entries in cities.values():
+        for name, code in entries:
             if name.lower() == city.lower():
                 return code + '.pbf'
+    return None

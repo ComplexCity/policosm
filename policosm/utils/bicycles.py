@@ -18,7 +18,25 @@ from policosm.utils.access import get_access
 from policosm.utils.countries import is_right_hand_drive
 
 
-def get_bicycle(tags, level, country_iso3):
+def get_bicycle(tags: dict, level: int, country_iso3: str) -> tuple[bool, bool, int, int]:
+    """
+    Bicycle access and safety of a way in both directions.
+
+    Parameters
+    ----------
+    tags : dict
+        OSM tags of the way.
+    level : int
+        Road level from :func:`policosm.utils.levels.get_level`.
+    country_iso3 : str
+        Country code; selects left or right hand traffic rules.
+
+    Returns
+    -------
+    tuple
+        ``(forward, backward, safety_forward, safety_backward)`` with safety in
+        -1 (not allowed) .. 3 (separated track).
+    """
     if is_right_hand_drive(country_iso3):
         return get_right_hand_bicycle(tags, level, country_iso3)
     else:
@@ -351,12 +369,3 @@ def get_right_hand_bicycle(tags, level, country_iso3):
             return True, True, 1 if (level <= 3 or sidewalk_use) else 0, 1 if (level <= 3 or sidewalk_use) else 0
         else:
             return False, False, -1, -1
-
-
-if __name__ == '__main__':
-    tags = {'highway': 'motorway'}
-    print(get_bicycle(tags, 8, 'fra'))
-    tags = {'name':'Rue d\'Amboise','oneway':'yes','highway':'service','service':'alley','wikidata':'Q3450464','cycleway:left':'opposite','oneway:bicycle':'no'}
-    print(get_bicycle(tags, 2, 'fra'))
-    tags = {'oneway':'yes','highway':'residential','surface':'asphalt','maxspeed':30,'busway:right':'lane','cycleway:right':'share_busway','oneway:bicycle':'yes'}
-    print(get_bicycle(tags, 3, 'fra'))
