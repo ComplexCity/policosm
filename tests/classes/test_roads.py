@@ -9,7 +9,8 @@ import pytest
 from pyproj import Transformer
 
 from policosm.classes import roads as roads_module
-from policosm.classes.roads import EDGE_COLUMNS, Roads, get_motorcar, resolve_highway
+from policosm.classes.roads import (EDGE_COLUMNS, Roads, get_motorcar, get_structure, resolve_highway,
+                                   traffic_control)
 
 _spec = importlib.util.spec_from_file_location('roads_osm_fixture', Path(__file__).with_name('_osm_fixture.py'))
 _fixture = importlib.util.module_from_spec(_spec)
@@ -59,6 +60,59 @@ def test_resolve_highway(tags, expected):
 ])
 def test_get_motorcar(tags, highway, expected):
     assert get_motorcar(tags, highway, 'fra') is expected
+
+
+@pytest.mark.parametrize('tags, expected', [
+    ({'highway': 'traffic_signals'}, 'traffic_signals'),
+    ({'highway': 'stop'}, 'stop'),
+    ({'highway': 'give_way'}, 'give_way'),
+    ({'highway': 'mini_roundabout'}, 'mini_roundabout'),
+    ({'highway': 'crossing', 'crossing': 'traffic_signals'}, 'traffic_signals'),
+    ({'highway': 'crossing', 'crossing:signals': 'yes'}, 'traffic_signals'),
+    ({'highway': 'crossing', 'crossing': 'uncontrolled'}, None),
+    ({'highway': 'street_lamp'}, None),
+    ({}, None),
+])
+def test_traffic_control(tags, expected):
+    assert traffic_control(tags) == expected
+
+
+@pytest.mark.parametrize('tags, expected', [
+    ({}, (False, False)), ({'bridge': 'yes'}, (True, False)), ({'bridge': 'viaduct'}, (True, False)),
+    ({'bridge': 'no'}, (False, False)), ({'tunnel': 'yes'}, (False, True)),
+    ({'tunnel': 'building_passage'}, (False, False)), ({'tunnel': 'no', 'bridge': 'yes'}, (True, False)),
+])
+def test_get_structure(tags, expected):
+    assert get_structure(tags) == expected
+
+
+def test_bridges_and_tunnels_in_edge_table(write_osm):
+    nodes = {1: (2.350, 48.850), 2: (2.351, 48.850), 3: (2.352, 48.850), 4: (2.353, 48.850)}
+    ways = [(100, [1, 2], {'highway': 'residential', 'bridge': 'yes'}),
+            (101, [2, 3], {'highway': 'residential', 'tunnel': 'yes', 'oneway': 'yes'}),
+            (102, [3, 4], {'highway': 'residential'})]
+    edges = parse(write_osm(nodes=nodes, ways=ways), directed=True, country_iso3='fra')[1]
+    assert edges.loc[['100-0', '100-0-r'], 'bridge'].all() and not edges.loc['100-0', 'tunnel']
+    assert edges.loc[['101-0', '101-0-f'], 'tunnel'].all()  # the contraflow foot arc is in the tunnel too
+    assert not edges.loc['102-0', ['bridge', 'tunnel']].any()
+    assert edges['bridge'].dtype == bool and edges['tunnel'].dtype == bool
+
+
+def test_node_controls_in_node_table(write_osm):
+    nodes = {1: (2.350, 48.850), 2: (2.351, 48.850, {'highway': 'traffic_signals'}),
+             3: (2.352, 48.850, {'highway': 'crossing', 'crossing': 'traffic_signals'}),
+             9: (2.36, 48.86, {'highway': 'stop'})}  # not on a road: not in the node table
+    path = write_osm(nodes=nodes, ways=[(100, [1, 2, 3], {'highway': 'residential'})])
+    roads, _, table = parse(path, country_iso3='fra')
+    assert table.loc[2, 'control'] == 'traffic_signals' and table.loc[3, 'control'] == 'traffic_signals'
+    assert table.loc[1, 'control'] is None and 9 not in table.index
+    assert roads.node_controls[9] == 'stop'
+
+
+def test_steps_are_for_pedestrians_only(write_osm):
+    path = write_osm(nodes=NODES, ways=[(100, [1, 2, 3], {'highway': 'steps'})])
+    _, edges, _ = parse(path, country_iso3='fra', level_lower_bound=0)
+    assert edges.foot.all() and not edges.motorcar.any()
 
 
 def test_tag_parsers_are_reexported():

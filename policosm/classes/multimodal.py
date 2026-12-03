@@ -189,7 +189,7 @@ class MultimodalNetwork:
         if self.unconnected_stops:
             logger.warning("%d stops farther than %.0f m from the walk network were not connected: %s",
                            len(self.unconnected_stops), self.max_connection_distance, self.unconnected_stops[:10])
-        linked["_stop_branch"] = linked["_stop_branch"].fillna(False).astype(bool)
+        linked["_stop_branch"] = linked["_stop_branch"].eq(True)
         return linked
 
     def _walk_table(self, walk: gpd.GeoDataFrame) -> pd.DataFrame:

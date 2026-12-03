@@ -19,7 +19,8 @@ pip install -e ".[dev]"
 
 Python ≥ 3.10. Core dependencies are pip-installable (numpy, pandas, scipy,
 shapely 2, geopandas, networkx, pyosmium, pyproj). Optional extras:
-`kde` (scikit-learn), `parquet` (pyarrow), `plot` (matplotlib).
+`kde` (scikit-learn), `parquet` (pyarrow), `plot` (matplotlib), `elevation`
+(rasterio, for raster elevation models and the Copernicus fallback).
 [graph-tool](https://graph-tool.skewed.de/) is used automatically for shortest
 paths when it is importable (`backend="auto"`); otherwise scipy is used and
 results are identical.
@@ -56,6 +57,7 @@ Every network is an **edge table**: a `GeoDataFrame` with
 | `foot`, `foot_safety` | pedestrian access and safety (−1 forbidden … 3 designated) |
 | `bicycle`, `bicycle_safety` | cycling access and safety (0 mixed traffic … 3 separated track) |
 | `motorcar` | car access |
+| `bridge`, `tunnel` | the segment is on a bridge / in a tunnel (does not follow the terrain) |
 | `path` | node ids of the original OSM chain (after simplification) |
 | `layer` | network layer: `road`, `transit` or `virtual` (see below) |
 
@@ -99,6 +101,54 @@ foot. `MultimodalNetwork.travel_times(origins, rules={"transit": None})` accepts
 the same rules (layers not listed keep their `time`). Worked example:
 [examples/notebooks/multilayer-network.ipynb](examples/notebooks/multilayer-network.ipynb).
 
+## 15-minute coverage by mode
+
+Pile up the 15-minute isochrones of every building on foot, by bike and by car;
+each 50 m cell gets the number of isochrones covering it (low = poorly served):
+
+```python
+from policosm.geoNetworks import coverage
+
+roads, nodes = pco.extractors.roads_network("city.osm.pbf", directed=True, country_iso3="fra")
+buildings = pco.extractors.buildings_polygons("city.osm.pbf", epsg=roads.crs.to_epsg())
+results = coverage.coverage_by_mode(roads, buildings.centroid, nodes, threshold_s=900, directed=True)
+results["bicycle"].plot()                                   # heat map (share of buildings)
+results["bicycle"].to_polygons(bins=5).to_file("bike.gpkg") # classes to overlay on a map
+coverage.coverage_difference(results["motorcar"], results["bicycle"])
+```
+
+Car times come from `travel_time.car_travel_time`: speed limits (`maxspeed` or
+urban defaults) times a daytime traffic factor, plus delays at traffic lights,
+stop and give-way signs and junctions read from OSM nodes. Every table can be
+overridden. Example: [examples/notebooks/isochrone-coverage.ipynb](examples/notebooks/isochrone-coverage.ipynb).
+
+## Elevation, grades and GPS speeds
+
+Elevation comes from the most precise source available: IGN LiDAR HD (50 cm) then
+RGE ALTI in France, Copernicus GLO-30 everywhere else, or any raster you provide.
+
+```python
+from policosm.geoFunctions import elevation
+from policosm.geoNetworks import grades, trace_matching
+from policosm.readwrite import gps
+
+elevation.elevation_at(points)                        # auto: IGN in France, Copernicus elsewhere
+graded = grades.add_grades(roads)                     # ele_u, ele_v, climb, descent, grade, max_grade
+# own model first, Copernicus for the gaps
+dem = elevation.ChainProvider([elevation.RasterProvider("dtm.tif"), elevation.CopernicusProvider()])
+graded = grades.add_grades(roads, provider=dem, spacing=30)
+
+points = gps.fetch_osm_trackpoints((4.80, 45.755, 4.85, 45.785), cache_dir="gps-cache")  # public OSM traces
+segments = gps.trace_segments(points, crs=roads.crs)
+tracks = gps.classify_tracks(segments)                # foot / bicycle / motorised from speeds
+passages = trace_matching.edge_passages(trace_matching.match_segments(segments, graded), graded)
+trace_matching.speed_by_grade(passages, graded, modes=tracks)
+```
+
+Bridges and tunnels follow a straight line between the points where they meet the
+ground. Trace names and author links are dropped unless `keep_metadata=True`.
+Example: [examples/notebooks/gps-speed-and-slope.ipynb](examples/notebooks/gps-speed-and-slope.ipynb).
+
 ## Package map
 
 | module | content |
@@ -111,9 +161,9 @@ the same rules (layers not listed keep their `time`). Worked example:
 | `classes.distances` | `Distances`: network distance matrices and a KDE metric |
 | `extractors` | one-call functions wrapping the classes |
 | `geoNetworks` | network processing and analysis (see below) |
-| `geoFunctions` | bearings, line cutting/joining, asymmetric buffers, nearest, geodesic circles, random points |
+| `geoFunctions` | bearings, line cutting/joining, asymmetric buffers, nearest, geodesic circles, random points, elevation providers |
 | `functions` | layer envelopes, weighted centroids, kernel density, spatial index |
-| `readwrite` | `write_network` / `read_network` (GeoPackage, GeoParquet, GeoJSON, GraphML, pickle) |
+| `readwrite` | `write_network` / `read_network` (GeoPackage, GeoParquet, GeoJSON, GraphML, pickle); GPX and OSM GPS traces (`gps`) |
 | `utils` | OSM tag parsing, access tables, levels, projections |
 
 ## Network processing and analysis (`policosm.geoNetworks`)
@@ -135,7 +185,10 @@ poly = isochrone.IsochroneCalculator(edges, mode="bicycle").compute(origin_point
 | `layers` | `layer` column: combine, select, transfer nodes, per-layer cost rules |
 | `clean`, `filter`, `components` | loops, duplicates, components; filter by mode/level/attribute, clip; connect components |
 | `snap_to_network`, `add_nodes` | snap points to edges; insert points (e.g. buildings) by splitting edges |
-| `travel_time`, `isochrone` | travel-time weights, reachability, single/multi-origin isochrone polygons |
+| `travel_time`, `isochrone` | travel-time weights (realistic urban car model), reachability, single/multi-origin isochrone polygons |
+| `coverage` | piled-up isochrones of every building: coverage heat maps and polygons, comparison of modes |
+| `grades` | elevation profiles of edges: climb, descent, grade, max grade; bridges and tunnels |
+| `trace_matching` | GPS segments to edges, passages, observed speeds, speed by grade |
 | `preprocessing` | `close_gaps`, `extend_lines`, `consolidate_intersections`, `roundabout_simplification`, `remove_false_nodes` |
 | `metrics` | meshedness, gamma, cyclomatic, degree proportions, cul-de-sac length, densities, circuity, orientation entropy, `basic_stats`, `local_metrics` |
 | `centrality` | closeness, betweenness, straightness, reach, gravity, PageRank, information centrality, clustering, diameter/radius, MCA |

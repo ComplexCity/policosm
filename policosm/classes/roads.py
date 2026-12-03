@@ -28,7 +28,9 @@ two-way street, ``<id>-b`` a contraflow cycle arc and ``<id>-f`` a contraflow
 foot arc along a one-way street.
 
 Node table (``Roads.dfv``), indexed by ``osm_id``: ``longitude``,
-``latitude`` (WGS84 degrees) and the Point geometry in the output CRS.  Only
+``latitude`` (WGS84 degrees), ``control`` (traffic control on the node:
+``traffic_signals``, ``stop``, ``give_way``, ``mini_roundabout`` or None,
+see :func:`traffic_control`) and the Point geometry in the output CRS.  Only
 nodes used by roads are kept.
 
 Created in February 2017 in ComplexCity Lab, @author: github.com/fpfaende
@@ -62,10 +64,14 @@ from policosm.utils.tags import (  # noqa: F401  (re-exported for backward compa
 logger = logging.getLogger(__name__)
 
 EDGE_COLUMNS = ['osm_id', 'u', 'v', 'highway', 'one_way', 'level', 'lanes', 'width', 'bicycle',
-                'bicycle_safety', 'foot', 'foot_safety', 'max_speed', 'motorcar']
-_EDGE_DTYPES = {'u': 'int64', 'v': 'int64', 'highway': 'object', 'one_way': 'bool', 'level': 'int64',
+                'bicycle_safety', 'foot', 'foot_safety', 'max_speed', 'motorcar', 'bridge', 'tunnel']
+_EDGE_DTYPES = {'bridge': 'bool', 'tunnel': 'bool', 'u': 'int64', 'v': 'int64', 'highway': 'object', 'one_way': 'bool', 'level': 'int64',
                 'lanes': 'float64', 'width': 'float64', 'bicycle': 'bool', 'bicycle_safety': 'int64',
                 'foot': 'bool', 'foot_safety': 'int64', 'max_speed': 'int64', 'motorcar': 'bool'}
+
+#: node ``highway`` values kept as traffic controls (they slow cars down, see
+#: :func:`policosm.geoNetworks.travel_time.car_travel_time`)
+TRAFFIC_CONTROLS = ('traffic_signals', 'stop', 'give_way', 'mini_roundabout')
 
 CONTRAFLOW_CYCLE_SPEED = 30
 CONTRAFLOW_FOOT_SPEED = 6
@@ -88,6 +94,35 @@ def resolve_highway(tags: dict) -> str | None:
         return 'cycleway'
     if tags.get('pedestrian') in ('yes', 'true', '1'):
         return 'footway'
+    return None
+
+
+def get_structure(tags: dict) -> tuple[bool, bool]:
+    """
+    ``(bridge, tunnel)`` flags of a way: such ways do not follow the terrain (see
+    :func:`policosm.geoNetworks.grades.add_grades`).
+
+    Any ``bridge`` value but ``no`` is a bridge; any ``tunnel`` value but ``no`` and ``building_passage`` (a
+    passage at street level under a building) is a tunnel.
+    """
+    bridge = tags.get('bridge', 'no') not in ('no', 'false', '0')
+    tunnel = tags.get('tunnel', 'no') not in ('no', 'false', '0', 'building_passage')
+    return bridge, tunnel
+
+
+def traffic_control(tags) -> str | None:
+    """
+    Traffic control of an OSM node, or None.
+
+    ``highway=traffic_signals|stop|give_way|mini_roundabout`` give their
+    value; a pedestrian crossing with lights (``crossing=traffic_signals``)
+    is a ``traffic_signals`` for cars too.
+    """
+    highway = tags.get('highway')
+    if highway in TRAFFIC_CONTROLS:
+        return highway
+    if tags.get('crossing') == 'traffic_signals' or tags.get('crossing:signals') == 'yes':
+        return 'traffic_signals'
     return None
 
 
@@ -137,6 +172,7 @@ class Roads(osmium.SimpleHandler):
 
         self.edges_tuples: list[tuple] = []
         self.node_coordinates: dict[int, tuple[float, float]] = {}
+        self.node_controls: dict[int, str] = {}
         self.skipped_locations = 0
 
         self.dfv: gpd.GeoDataFrame | None = None
@@ -147,6 +183,13 @@ class Roads(osmium.SimpleHandler):
     def apply_file(self, filename, locations: bool = True, idx: str = 'flex_mem'):
         """Parse *filename*; node locations are resolved by default (required to build geometries)."""
         return super().apply_file(str(filename), locations, idx)
+
+    def node(self, n) -> None:
+        tags = n.tags
+        if 'highway' in tags or 'crossing' in tags:
+            control = traffic_control(tags)
+            if control is not None:
+                self.node_controls[n.id] = control
 
     def way(self, w) -> None:
         tags = {tag.k: tag.v for tag in w.tags}
@@ -191,6 +234,7 @@ class Roads(osmium.SimpleHandler):
             'bicycle_safety_forward': int(safety_forward), 'bicycle_safety_backward': int(safety_backward),
             'foot': foot, 'foot_safety': foot_safety, 'max_speed': get_max_speed(tags),
             'motorcar': get_motorcar(tags, highway, self.country_iso3),
+            'structure': get_structure(tags),
         }
 
     def add_way(self, way_id: int, tags: dict, nodes: list[tuple[int, float, float]]) -> None:
@@ -215,7 +259,7 @@ class Roads(osmium.SimpleHandler):
 
         def row(osm_id, u, v, bicycle, bicycle_safety):
             return (osm_id, u, v, a['highway'], a['one_way'], a['level'], a['lanes'], a['width'], bicycle,
-                    bicycle_safety, a['foot'], a['foot_safety'], a['max_speed'], a['motorcar'])
+                    bicycle_safety, a['foot'], a['foot_safety'], a['max_speed'], a['motorcar'], *a['structure'])
 
         cycle_level, foot_level = get_level('cycleway'), get_level('footway')
         for i in range(len(nodes) - 1):
@@ -242,10 +286,12 @@ class Roads(osmium.SimpleHandler):
             self.edges_tuples.append(row(osm_id, *main))
             if contra[2]:
                 self.edges_tuples.append((osm_id + '-b', contra[0], contra[1], 'cycleway', True, cycle_level, 1.0,
-                                          1.5, True, contra[3], False, -1, CONTRAFLOW_CYCLE_SPEED, False))
+                                          1.5, True, contra[3], False, -1, CONTRAFLOW_CYCLE_SPEED, False,
+                                          *a['structure']))
             if a['foot']:
                 self.edges_tuples.append((osm_id + '-f', contra[0], contra[1], 'footway', True, foot_level, 1.0,
-                                          1.5, False, -1, True, a['foot_safety'], CONTRAFLOW_FOOT_SPEED, False))
+                                          1.5, False, -1, True, a['foot_safety'], CONTRAFLOW_FOOT_SPEED, False,
+                                          *a['structure']))
 
     # ------------------------------------------------------------------ tables
 
@@ -273,6 +319,8 @@ class Roads(osmium.SimpleHandler):
         coords = np.array(list(self.node_coordinates.values()), dtype=float).reshape(-1, 2)
         nodes = pd.DataFrame({'longitude': coords[:, 0], 'latitude': coords[:, 1]},
                              index=pd.Index(ids, name='osm_id'))
+        nodes['control'] = pd.Series(nodes.index.map(self.node_controls), index=nodes.index, dtype=object)
+        nodes['control'] = nodes['control'].where(nodes['control'].notna(), None)
         dfv = gpd.GeoDataFrame(nodes, geometry=gpd.points_from_xy(nodes.longitude, nodes.latitude), crs=source_crs)
 
         if project_to_meters and len(dfv):

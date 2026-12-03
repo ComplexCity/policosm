@@ -23,10 +23,29 @@ Networks
 * Multi-layer networks: every edge producer writes a `layer` column (road, transit, virtual);
   geoNetworks.layers combines tables, finds transfer nodes, selects layers and applies
   per-layer cost rules (layer_weights); MultimodalNetwork.travel_times(rules=...).
+* Isochrone coverage (geoNetworks.coverage): isochrone_coverage, coverage_by_mode and
+  coverage_difference pile up the isochrones of every building on a grid (heat map,
+  class polygons, per-building score) for foot, bicycle and car.
+* travel_time.car_travel_time: limits (maxspeed or urban defaults) x traffic factors plus
+  delays at traffic lights / stop / give way / junctions; signal nodes of one intersection
+  share one wait.  Roads reads traffic controls into the node table (`control` column).
+* Access fix: steps, corridors and platforms are pedestrian only (cars and bikes were allowed
+  on steps in France); service roads allow cars in every country; highway rules now beat
+  the per-level fallback.
 * MultimodalNetwork branches stops to the nearest walkable edge with add_nodes (like buildings)
   instead of a straight line to the nearest node, joins walking components
   (connect_walk_components=True), keeps the layer of its walk input and exposes stop_links;
   max_connection_distance=None links every stop.
+* Elevation (geoFunctions.elevation): elevation_at with a source hierarchy (default_provider):
+  IGN Géoplateforme altimetry (LiDAR HD 50 cm, then RGE ALTI) in France, Copernicus GLO-30
+  COGs worldwide; RasterProvider for any DEM, ChainProvider, FunctionProvider.
+* Grades (geoNetworks.grades): add_grades samples and smooths edge profiles (ele_u, ele_v,
+  climb, descent, grade, max_grade); bridges and tunnels are interpolated between the
+  points where they meet the ground.  Roads reads `bridge` and `tunnel` flags.
+* GPS traces (readwrite.gps): parse_gpx, fetch_osm_trackpoints (public OSM traces, tiled,
+  paged, cached, metadata dropped by default), trace_segments, classify_tracks.
+  geoNetworks.trace_matching: match_segments (nearest edge with heading check),
+  edge_passages, observed_speeds, speed_by_grade.
 * Snapping uses true point-to-line distance and arc length along the edge.
 * New: clean, filter, components, add_nodes (building linking from the notebooks), travel_time,
   preprocessing, metrics, centrality, strokes (COINS), space_syntax, graphlets, spectral, Distances.
