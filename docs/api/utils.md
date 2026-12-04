@@ -2,65 +2,65 @@
 
 OSM tag parsing, projections and serialisation.
 
-## `access`
+## access
 
-::: policosm.utils.access
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.access
+   :members:
+```
 
-## `bicycles`
+## bicycles
 
-::: policosm.utils.bicycles
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.bicycles
+   :members:
+```
 
-## `cities`
+## cities
 
-::: policosm.utils.cities
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.cities
+   :members:
+```
 
-## `countries`
+## countries
 
-::: policosm.utils.countries
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.countries
+   :members:
+```
 
-## `levels`
+## levels
 
-::: policosm.utils.levels
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.levels
+   :members:
+```
 
-## `osm_files`
+## osm_files
 
-::: policosm.utils.osm_files
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.osm_files
+   :members:
+```
 
-## `projections`
+## projections
 
-::: policosm.utils.projections
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.projections
+   :members:
+```
 
-## `serialization`
+## serialization
 
-::: policosm.utils.serialization
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.serialization
+   :members:
+```
 
-## `tags`
+## tags
 
-::: policosm.utils.tags
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.utils.tags
+   :members:
+```

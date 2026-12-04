@@ -2,44 +2,44 @@
 
 Geodesic buffers, bearings, nearest neighbours and line operations.
 
-## `compass_bearing`
+## compass_bearing
 
-::: policosm.geoFunctions.compass_bearing
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.compass_bearing
+   :members:
+```
 
-## `elevation`
+## elevation
 
-::: policosm.geoFunctions.elevation
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.elevation
+   :members:
+```
 
-## `geodesic`
+## geodesic
 
-::: policosm.geoFunctions.geodesic
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.geodesic
+   :members:
+```
 
-## `linestrings_operation`
+## linestrings_operation
 
-::: policosm.geoFunctions.linestrings_operation
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.linestrings_operation
+   :members:
+```
 
-## `nearest`
+## nearest
 
-::: policosm.geoFunctions.nearest
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.nearest
+   :members:
+```
 
-## `random_points`
+## random_points
 
-::: policosm.geoFunctions.random_points
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoFunctions.random_points
+   :members:
+```

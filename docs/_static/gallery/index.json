@@ -1,0 +1,290 @@
+[
+  {
+    "file": "extractors.roads_network.svg",
+    "function": "policosm.extractors.roads.roads_network",
+    "title": "Road network by mode",
+    "caption": "Edges of a toy OSM file usable on foot, by bicycle and by car (blue), the others in grey."
+  },
+  {
+    "file": "extractors.buildings_polygons.svg",
+    "function": "policosm.extractors.buildings.buildings_polygons",
+    "title": "Building footprints",
+    "caption": "Building polygons read from a toy OSM file, drawn over its streets."
+  },
+  {
+    "file": "extractors.green_spaces.svg",
+    "function": "policosm.extractors.green_spaces.green_spaces",
+    "title": "Green spaces",
+    "caption": "Parks, woods and meadows (polygons), hedges and tree rows (lines) and single trees (points), coloured by category."
+  },
+  {
+    "file": "extractors.facilities.svg",
+    "function": "policosm.extractors.pois.facilities",
+    "title": "Facilities by category",
+    "caption": "Points of interest of a toy OSM file with their category."
+  },
+  {
+    "file": "extractors.admin_boundaries.svg",
+    "function": "policosm.extractors.transportation.admin_boundaries",
+    "title": "Administrative boundaries",
+    "caption": "Two communes (admin_level 8) read from a toy OSM file."
+  },
+  {
+    "file": "extractors.transit_network.svg",
+    "function": "policosm.extractors.transportation.transit_network",
+    "title": "Transit routes",
+    "caption": "A tram route relation of a toy OSM file: its stops (orange) and the stop-to-stop transit edges (blue)."
+  },
+  {
+    "file": "geoNetworks.clean.clean_network.svg",
+    "function": "policosm.geoNetworks.clean.clean_network",
+    "title": "Clean a network",
+    "caption": "A self-loop and two disconnected islands (orange) are removed: only the largest component is kept."
+  },
+  {
+    "file": "geoNetworks.simplify.simplify.svg",
+    "function": "policosm.geoNetworks.simplify.simplify",
+    "title": "Simplify a network",
+    "caption": "Chains of degree-2 nodes are merged: only intersections and dead ends remain as nodes."
+  },
+  {
+    "file": "geoNetworks.simplify_rdp.simplify_geometries.svg",
+    "function": "policosm.geoNetworks.simplify_rdp.simplify_geometries",
+    "title": "Simplify geometries",
+    "caption": "Douglas-Peucker simplification of every edge geometry: fewer vertices, same end nodes."
+  },
+  {
+    "file": "geoNetworks.preprocessing.extend_lines.svg",
+    "function": "policosm.geoNetworks.preprocessing.extend_lines",
+    "title": "Extend dangling lines",
+    "caption": "Dead ends that stop just short of a street are prolonged to meet it (orange)."
+  },
+  {
+    "file": "geoNetworks.preprocessing.consolidate_intersections.svg",
+    "function": "policosm.geoNetworks.preprocessing.consolidate_intersections",
+    "title": "Consolidate intersections",
+    "caption": "Clusters of nearby intersections (a dual carriageway crossing) are merged into single nodes."
+  },
+  {
+    "file": "geoNetworks.components.connect_components.svg",
+    "function": "policosm.geoNetworks.components.connect_components",
+    "title": "Connect components",
+    "caption": "Disconnected islands are linked to the main component by short virtual connectors (orange)."
+  },
+  {
+    "file": "geoNetworks.add_nodes.connect_points.svg",
+    "function": "policosm.geoNetworks.add_nodes.connect_points",
+    "title": "Connect points",
+    "caption": "Off-network locations are linked to their nearest street: the edge is split and a connector (orange) added."
+  },
+  {
+    "file": "geoNetworks.add_nodes.add_nodes.svg",
+    "function": "policosm.geoNetworks.add_nodes.add_nodes",
+    "title": "Add nodes",
+    "caption": "Points become network nodes: their nearest edges are split at the projected points (orange)."
+  },
+  {
+    "file": "geoNetworks.snap_to_network.NetworkSnapper.svg",
+    "function": "policosm.geoNetworks.snap_to_network.NetworkSnapper",
+    "title": "Snap to network",
+    "caption": "Each point (blue) is projected on the nearest walkable edge (orange)"
+  },
+  {
+    "file": "geoNetworks.filter.filter_by_mode.svg",
+    "function": "policosm.geoNetworks.filter.filter_by_mode",
+    "title": "Filter by mode",
+    "caption": "Keeping the edges open to cars drops the footways and cycleways."
+  },
+  {
+    "file": "geoNetworks.layers.combine_layers.svg",
+    "function": "policosm.geoNetworks.layers.combine_layers",
+    "title": "Multi-layer network",
+    "caption": "A road layer (grey) and a tram layer (blue) stacked in one edge table; transfer nodes in orange."
+  },
+  {
+    "file": "geoNetworks.travel_time.add_travel_time.svg",
+    "function": "policosm.geoNetworks.travel_time.add_travel_time",
+    "title": "Travel time per edge",
+    "caption": "Car travel time of every edge from its length and the default speed of its road level, shown as speed (km/h): the avenue and the secondary street are faster."
+  },
+  {
+    "file": "geoNetworks.travel_time.car_travel_time.svg",
+    "function": "policosm.geoNetworks.travel_time.car_travel_time",
+    "title": "Car travel time",
+    "caption": "Running time plus junction delays, shown as the resulting speed (km/h): edges next to traffic signals (orange) are slowed down."
+  },
+  {
+    "file": "geoNetworks.travel_time.reachable_nodes.svg",
+    "function": "policosm.geoNetworks.travel_time.reachable_nodes",
+    "title": "Reachable nodes",
+    "caption": "Walking time from one source (orange) to every node reached within 6 minutes."
+  },
+  {
+    "file": "geoNetworks.isochrone.IsochroneCalculator.svg",
+    "function": "policosm.geoNetworks.isochrone.IsochroneCalculator",
+    "title": "Isochrone polygon",
+    "caption": "Area reachable on foot in 4 minutes from an off-street origin (orange): reached streets plus a buffer for the time left."
+  },
+  {
+    "file": "geoNetworks.isochrone.isochrones.svg",
+    "function": "policosm.geoNetworks.isochrone.isochrones",
+    "title": "Nested isochrones",
+    "caption": "Walking isochrones of 1, 2 and 3 minutes around one origin (orange)."
+  },
+  {
+    "file": "geoNetworks.coverage.isochrone_coverage.svg",
+    "function": "policosm.geoNetworks.coverage.isochrone_coverage",
+    "title": "Isochrone coverage",
+    "caption": "Heat map of how many of the origins (orange) reach each cell within 3 minutes on foot."
+  },
+  {
+    "file": "geoNetworks.proximity.facility_counts.svg",
+    "function": "policosm.geoNetworks.proximity.facility_counts",
+    "title": "Facility counts",
+    "caption": "Number of facilities (orange) reachable on foot within 4 minutes from every intersection."
+  },
+  {
+    "file": "geoNetworks.centrality.betweenness.svg",
+    "function": "policosm.geoNetworks.centrality.betweenness",
+    "title": "Edge betweenness",
+    "caption": "Share of shortest paths using each street segment (edge betweenness)."
+  },
+  {
+    "file": "geoNetworks.centrality.closeness.svg",
+    "function": "policosm.geoNetworks.centrality.closeness",
+    "title": "Closeness centrality",
+    "caption": "Closeness of every intersection: central nodes are closest on average to all the others."
+  },
+  {
+    "file": "geoNetworks.strokes.COINS.svg",
+    "function": "policosm.geoNetworks.strokes.COINS",
+    "title": "Strokes (COINS)",
+    "caption": "Segments continuing each other at small angles are merged into strokes, coloured by stroke length."
+  },
+  {
+    "file": "geoNetworks.space_syntax.angular_integration.svg",
+    "function": "policosm.geoNetworks.space_syntax.angular_integration",
+    "title": "Angular integration",
+    "caption": "Normalised angular integration (NAIN) of every segment on the dual graph."
+  },
+  {
+    "file": "geoNetworks.space_syntax.dual_graph.svg",
+    "function": "policosm.geoNetworks.space_syntax.dual_graph",
+    "title": "Dual graph",
+    "caption": "Street segments become nodes (blue), linked when they meet; links shaded by deflection angle."
+  },
+  {
+    "file": "geoNetworks.metrics.node_degree.svg",
+    "function": "policosm.geoNetworks.metrics.node_degree",
+    "title": "Node degree",
+    "caption": "Number of streets meeting at every node; dead ends have degree 1."
+  },
+  {
+    "file": "geoNetworks.metrics.orientation_order.svg",
+    "function": "policosm.geoNetworks.metrics.orientation_order",
+    "title": "Orientation order",
+    "caption": "Street bearing histograms of a grid and of a random network, with their orientation order (1: perfect grid)."
+  },
+  {
+    "file": "geoNetworks.green_exposure.street_green_ratio.svg",
+    "function": "policosm.geoNetworks.green_exposure.street_green_ratio",
+    "title": "Green ratio along streets",
+    "caption": "Share of green in a 15 m band on each side of every street (darker: greener), over the green spaces."
+  },
+  {
+    "file": "geoNetworks.green_exposure.distance_to_green.svg",
+    "function": "policosm.geoNetworks.green_exposure.distance_to_green",
+    "title": "Distance to green",
+    "caption": "Voronoi regions around green spaces, coloured by the distance from the region edge to the green edge."
+  },
+  {
+    "file": "geoNetworks.grades.add_grades.svg",
+    "function": "policosm.geoNetworks.grades.add_grades",
+    "title": "Street grades",
+    "caption": "Grade of every street sampled from a synthetic hill (shaded): steepest on its flanks."
+  },
+  {
+    "file": "geoNetworks.energy.walk_energy.svg",
+    "function": "policosm.geoNetworks.energy.walk_energy",
+    "title": "Walking energy",
+    "caption": "Walking energy per metre of every arc, drawn on the right of its direction: climbing the hill costs more."
+  },
+  {
+    "file": "geoNetworks.energy.bike_energy.svg",
+    "function": "policosm.geoNetworks.energy.bike_energy",
+    "title": "Cycling energy",
+    "caption": "Cycling energy per metre of every arc, drawn on the right of its direction: climbing the hill costs more."
+  },
+  {
+    "file": "geoNetworks.energy.walking_speed.svg",
+    "function": "policosm.geoNetworks.energy.walking_speed",
+    "title": "Walking speed on grades",
+    "caption": "Walking speed of an adult and an older walker as a function of the grade."
+  },
+  {
+    "file": "geoNetworks.trace_matching.match_segments.svg",
+    "function": "policosm.geoNetworks.trace_matching.match_segments",
+    "title": "GPS trace matching",
+    "caption": "Noisy GPS segments (orange) assigned to the edges they travel along (blue)."
+  },
+  {
+    "file": "geoFunctions.geodesic_buffer.svg",
+    "function": "policosm.geoFunctions.geodesic.geodesic_buffer",
+    "title": "Geodesic buffer",
+    "caption": "Circles of 2000 km radius on the ellipsoid drawn in longitude/latitude: they stretch towards the poles."
+  },
+  {
+    "file": "geoFunctions.asymmetric_line_buffer.svg",
+    "function": "policosm.geoFunctions.linestrings_operation.asymmetric_line_buffer",
+    "title": "Asymmetric line buffer",
+    "caption": "A line buffered with a radius growing from 2 m at its start to 25 m at its end."
+  },
+  {
+    "file": "geoFunctions.compass_bearing.svg",
+    "function": "policosm.geoFunctions.compass_bearing.compass_bearing",
+    "title": "Compass bearing",
+    "caption": "Bearing of the segment u to v, measured clockwise from north."
+  },
+  {
+    "file": "geoFunctions.random_points_in_polygon.svg",
+    "function": "policosm.geoFunctions.random_points.random_points_in_polygon",
+    "title": "Random points in polygon",
+    "caption": "200 points drawn uniformly inside a polygon with a hole."
+  },
+  {
+    "file": "geoFunctions.nearest.svg",
+    "function": "policosm.geoFunctions.nearest.nearest",
+    "title": "Nearest geometry",
+    "caption": "Every building (blue) linked to its nearest facility (orange)."
+  },
+  {
+    "file": "functions.kernel_density.svg",
+    "function": "policosm.functions.kde.kernel_density",
+    "title": "Kernel density",
+    "caption": "Gaussian kernel density of building centroids evaluated on a grid."
+  },
+  {
+    "file": "functions.envelope.svg",
+    "function": "policosm.functions.boundaries.envelope",
+    "title": "Bounding envelopes",
+    "caption": "Bounding box (grey), convex hull (blue) and concave hull (orange) of a set of points."
+  },
+  {
+    "file": "functions.query.svg",
+    "function": "policosm.functions.spatial_index.query",
+    "title": "Spatial query",
+    "caption": "Buildings intersecting a query polygon (blue) found with an STR-tree index; the others in grey."
+  },
+  {
+    "file": "functions.network_boundary.svg",
+    "function": "policosm.functions.boundaries.network_boundary",
+    "title": "Network boundary",
+    "caption": "Concave envelope of a street network, buffered by 20 m."
+  },
+  {
+    "file": "functions.buildings_centroid.svg",
+    "function": "policosm.functions.centroids.buildings_centroid",
+    "title": "Buildings centroid",
+    "caption": "Area-weighted centre of the buildings (orange) compared with the centre of the bounding box (grey)."
+  }
+]

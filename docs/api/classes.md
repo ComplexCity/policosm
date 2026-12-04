@@ -2,58 +2,58 @@
 
 Osmium handlers behind the extractors, and network classes.
 
-## `boundaries`
+## boundaries
 
-::: policosm.classes.boundaries
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.boundaries
+   :members:
+```
 
-## `buildings`
+## buildings
 
-::: policosm.classes.buildings
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.buildings
+   :members:
+```
 
-## `distances`
+## distances
 
-::: policosm.classes.distances
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.distances
+   :members:
+```
 
-## `green_spaces`
+## green_spaces
 
-::: policosm.classes.green_spaces
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.green_spaces
+   :members:
+```
 
-## `multimodal`
+## multimodal
 
-::: policosm.classes.multimodal
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.multimodal
+   :members:
+```
 
-## `pois`
+## pois
 
-::: policosm.classes.pois
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.pois
+   :members:
+```
 
-## `roads`
+## roads
 
-::: policosm.classes.roads
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.roads
+   :members:
+```
 
-## `transportation`
+## transportation
 
-::: policosm.classes.transportation
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.classes.transportation
+   :members:
+```

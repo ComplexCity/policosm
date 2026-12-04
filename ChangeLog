@@ -21,8 +21,8 @@ OSM extraction
 Packaging and documentation
 * Published on PyPI as policosm (wheel without data; extras kde, parquet, plot, elevation, all,
   docs, dev); GitHub Actions for tests, PyPI trusted publishing and the documentation site.
-* Documentation website (MkDocs Material, API reference from docstrings, executed tutorial
-  notebooks): https://complexcity.github.io/policosm/
+* Documentation website (Sphinx, PyData theme: user guide of executed notebooks, function gallery,
+  API reference from docstrings, case studies, comparison with OSMnx): https://complexcity.github.io/policosm/
 * Public transport rewritten on PTv2 relations (routes, stops, transit edges) instead of
   name-based direction guessing; new MultimodalNetwork (walk + transit with waiting times).
 
@@ -68,11 +68,14 @@ Networks
   convert.basic_edges (back to the core columns), add_nodes.connect_points (any locations,
   lon/lat or any CRS, polygons, onto the network; returns node ids).
 * Fixed: coverage_by_mode failed when every origin lay exactly on the network.
+* Green exposure (geoNetworks.green_exposure): street_green_ratio (share of green in a band beyond
+  the carriageway of every street), distance_to_green (Voronoi regions approximated as circles,
+  averaged per zone), green_polygons (trees, hedges and parks as disjoint polygons).
 * Proximity (geoNetworks.proximity): facility_counts (facilities per category within T of
   every origin, searched from the facilities on the reversed network), fifteen_minute_score,
   tiles and facility_counts_tiled for country-scale runs; link_places links origins and
   facilities in one pass so tiled and whole-network counts are identical.
-* Facilities from OSM: classes.pois (Pois handler, CATEGORIES in nine 15-minute categories,
+* Facilities from OSM: classes.pois (Pois handler, CATEGORIES in nine facility categories,
   poi_category) and extractors.facilities.
 * SIRENE (extractors.sirene): read_sirene reads the StockEtablissement file (parquet or CSV) in
   batches, keeps active located establishments, maps NAF rev. 2 codes to the facility categories

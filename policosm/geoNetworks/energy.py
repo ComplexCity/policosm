@@ -55,16 +55,25 @@ class Walker:
     """
     A walking profile.
 
-    speed : level speed (m/s), Bohannon & Andrews (2011) by age.
-    mass : body mass (kg).
-    cost_factor : metabolic cost relative to a young adult (older adults spend about 20 % more).
-    power_reserve : the walker keeps up at most ``power_reserve`` times the metabolic power of level walking; a
-        climb needing more slows them down (about 1.8 for an adult: 8 W/kg, 55 % of a VO2max of 40 ml/kg/min).
-    max_grade : steepest grade (absolute) the walker can use, e.g. 0.08 for a wheelchair; None for no limit.
-    steps : whether the walker can use stairs.
-    min_speed : below this speed (m/s), a climb is infeasible.
-    tolerance : on an arc, steeper pieces shorter than this (m) in total are tolerated (kerb ramps, elevation
-        noise).
+    Attributes
+    ----------
+    speed : float
+        Level speed (m/s), Bohannon & Andrews (2011) by age.
+    mass : float
+        Body mass (kg).
+    cost_factor : float
+        Metabolic cost relative to a young adult (older adults spend about 20 % more).
+    power_reserve : float
+        The walker keeps up at most ``power_reserve`` times the metabolic power of level walking; a climb needing
+        more slows them down (about 1.8 for an adult: 8 W/kg, 55 % of a VO2max of 40 ml/kg/min).
+    max_grade : float or None
+        Steepest grade (absolute) the walker can use, e.g. 0.08 for a wheelchair; None for no limit.
+    steps : bool
+        Whether the walker can use stairs.
+    min_speed : float
+        Below this speed (m/s), a climb is infeasible.
+    tolerance : float
+        On an arc, steeper pieces shorter than this (m) in total are tolerated (kerb ramps, elevation noise).
     """
     name: str = "adult"
     speed: float = 1.35

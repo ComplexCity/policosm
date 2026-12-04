@@ -18,5 +18,11 @@ examples/notebooks/gps-cache/
 /tests/data/sirene/
 /docs/tutorials/*.ipynb
 /site/
+/docs/_build/
+/docs/gallery.md
+/docs/jupyter_execute/
 /dist/
 /build/
+
+# private research notebooks (never pushed)
+/examples/confidential/

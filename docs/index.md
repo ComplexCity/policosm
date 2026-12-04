@@ -1,37 +1,103 @@
+---
+html_theme.sidebar_secondary.remove: true
+---
+
 # policosm
 
-**Urban street networks from OpenStreetMap**: extraction, network analysis, travel times and isochrones,
-15-minute city accessibility, energy and green spaces.
+**Street networks from OpenStreetMap, read in depth.**
 
-*policosm* is formed from Ancient Greek πόλις (pólis, "city") + κόσμος (kósmos, "universe, order").
+policosm turns an OpenStreetMap extract (`.osm.pbf`) into street networks that know, for each street and each
+direction, whether you may walk, cycle or drive there and how safe it is, together with lanes, widths, speed
+limits, traffic lights, bridges and tunnels. On these networks it computes precise travel times and isochrones for
+pedestrians, cyclists and drivers, takes slopes and effort into account, and extracts the layers that make a city
+around the streets: buildings, everything green, facilities and public transport.
 
-It turns an `.osm` / `.osm.pbf` extract into GeoDataFrames and networks ready for urban analysis:
-
-- **Extraction**: roads with foot, bicycle and car access and safety levels; buildings; everything green and alive
-  (trees, hedges, grass, flowers, forests, parks...); shops and services; public transport; administrative
-  boundaries. In France, establishments of the SIRENE register.
-- **Networks**: cleaning, simplification, multi-layer and multimodal networks, conversion to networkx, graph-tool and
-  scipy, linking any location (buildings, addresses, facilities) to the streets.
-- **Measures**: street-network metrics, centralities, space syntax, strokes, spectral measures, concentric
-  measures with stochastic null models.
-- **Travel and accessibility**: travel times for walking, cycling and driving (speed limits, traffic, delays at
-  intersections), isochrones, isochrone coverage of every building, facilities within 15 minutes of every building,
-  tiled to scale to countries.
-- **Terrain and energy**: elevation, grades, GPS speeds, and an energy model per edge for walkers, cyclists and cars
-  (time, metabolic or battery energy, fuel and CO2).
+*policosm* is formed from Ancient Greek πόλις (pólis, "city") and κόσμος (kósmos, "order, world").
 
 ```python
+import geopandas as gpd
 import policosm as pco
+from policosm.geoNetworks.isochrone import IsochroneCalculator
 
-edges, nodes = pco.extractors.roads_network("city.osm.pbf", country_iso3="fra")
-buildings = pco.extractors.buildings_polygons("city.osm.pbf", project_to_meters=True)
-green = pco.extractors.green_spaces("city.osm.pbf", project_to_meters=True)
-pois = pco.extractors.facilities("city.osm.pbf", project_to_meters=True)
+edges, nodes = pco.extractors.roads_network("lille.osm.pbf", country_iso3="fra", directed=True)
+origin = gpd.points_from_xy([3.0700], [50.6366], crs=4326).to_crs(edges.crs)[0]   # Lille-Flandres station
+bike = IsochroneCalculator(edges, mode="bicycle", directed=True)
+ten_minutes = bike.compute(origin, threshold_s=600)        # polygon, cut exactly where the 10 minutes end
 ```
 
-Start with the [installation](installation.md), then the [tutorials](tutorials/index.md); every public function is
-documented in the [API reference](api/extractors.md).
+::::{grid} 1 2 2 3
+:gutter: 3
 
-Every network is an **edge table**: a GeoDataFrame with `u`, `v`, a LineString `geometry` in a metric CRS and the
-attributes of the street (`highway`, `level`, `one_way`, `max_speed`, `foot`, `bicycle`, `motorcar`, `layer`...).
-Analyses add their own columns only when you call them.
+:::{grid-item-card} {fas}`rocket` Getting started
+:link: getting-started
+:link-type: doc
+
+Install, read your first extract, and the edge table every function shares.
+:::
+
+:::{grid-item-card} User guide
+:link: user-guide
+:link-type: doc
+
+Executed tutorials: extraction, networks, isochrones by mode, safe routes, slopes and energy.
+:::
+
+:::{grid-item-card} Gallery
+:link: gallery
+:link-type: doc
+
+What each function does, in one picture.
+:::
+
+:::{grid-item-card} API reference
+:link: api/index
+:link-type: doc
+
+Every public function and class, from the docstrings.
+:::
+
+:::{grid-item-card} Case studies
+:link: case-studies
+:link-type: doc
+
+Published research built with policosm: the Lille metropolitan area, Shanghai, Central Java.
+:::
+
+:::{grid-item-card} policosm and OSMnx
+:link: osmnx
+:link-type: doc
+
+How the two libraries differ, and how to use them together.
+:::
+::::
+
+## What it does
+
+**Extract** — roads with per-mode access and safety levels, buildings with heights, everything alive (trees, tree
+rows, hedges, grass, flowerbeds, forests, parks...) as points, lines and polygons, shops and services, public
+transport routes and stops, administrative boundaries. In France, establishments of the SIRENE register.
+
+**Build networks** — clean and simplify, keep directions and contraflow lanes, stack road and public transport
+layers, link any location (buildings, addresses, stops) onto the streets, convert to networkx, graph-tool or scipy.
+
+**Travel** — travel times for walking, cycling and driving (speed limits, traffic, delays at intersections),
+isochrones buffered along the streets and cut where the budget ends, any custom cost (safety, slope, effort),
+coverage of a whole city building by building, green exposure along streets.
+
+**Terrain and effort** — elevation from the best available source, grades along each street, an energy model per
+street for walkers, cyclists and cars, observed speeds from GPS traces.
+
+**Measure** — network metrics, centralities, space syntax, strokes, spectral measures.
+
+```{toctree}
+:hidden:
+:maxdepth: 2
+
+getting-started
+user-guide
+gallery
+api/index
+case-studies
+osmnx
+changelog
+```

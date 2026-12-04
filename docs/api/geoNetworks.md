@@ -2,170 +2,177 @@
 
 Street-network processing, analysis, travel times, accessibility and energy.
 
-## `add_nodes`
+## add_nodes
 
-::: policosm.geoNetworks.add_nodes
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.add_nodes
+   :members:
+```
 
-## `centrality`
+## centrality
 
-::: policosm.geoNetworks.centrality
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.centrality
+   :members:
+```
 
-## `clean`
+## clean
 
-::: policosm.geoNetworks.clean
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.clean
+   :members:
+```
 
-## `components`
+## components
 
-::: policosm.geoNetworks.components
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.components
+   :members:
+```
 
-## `concentric`
+## concentric
 
-::: policosm.geoNetworks.concentric
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.concentric
+   :members:
+```
 
-## `convert`
+## convert
 
-::: policosm.geoNetworks.convert
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.convert
+   :members:
+```
 
-## `coverage`
+## coverage
 
-::: policosm.geoNetworks.coverage
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.coverage
+   :members:
+```
 
-## `energy`
+## energy
 
-::: policosm.geoNetworks.energy
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.energy
+   :members:
+```
 
-## `filter`
+## filter
 
-::: policosm.geoNetworks.filter
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.filter
+   :members:
+```
 
-## `grades`
+## grades
 
-::: policosm.geoNetworks.grades
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.grades
+   :members:
+```
 
-## `graphlets`
+## graphlets
 
-::: policosm.geoNetworks.graphlets
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.graphlets
+   :members:
+```
 
-## `isochrone`
+## isochrone
 
-::: policosm.geoNetworks.isochrone
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.isochrone
+   :members:
+```
 
-## `layers`
+## layers
 
-::: policosm.geoNetworks.layers
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.layers
+   :members:
+```
 
-## `metrics`
+## metrics
 
-::: policosm.geoNetworks.metrics
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.metrics
+   :members:
+```
 
-## `preprocessing`
+## preprocessing
 
-::: policosm.geoNetworks.preprocessing
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.preprocessing
+   :members:
+```
 
-## `proximity`
+## green_exposure
 
-::: policosm.geoNetworks.proximity
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.green_exposure
+   :members:
+```
 
-## `simplify`
+## proximity
 
-::: policosm.geoNetworks.simplify
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.proximity
+   :members:
+```
 
-## `simplify_rdp`
+## simplify
 
-::: policosm.geoNetworks.simplify_rdp
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.simplify
+   :members:
+```
 
-## `snap_to_network`
+## simplify_rdp
 
-::: policosm.geoNetworks.snap_to_network
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.simplify_rdp
+   :members:
+```
 
-## `space_syntax`
+## snap_to_network
 
-::: policosm.geoNetworks.space_syntax
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.snap_to_network
+   :members:
+```
 
-## `spectral`
+## space_syntax
 
-::: policosm.geoNetworks.spectral
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.space_syntax
+   :members:
+```
 
-## `strokes`
+## spectral
 
-::: policosm.geoNetworks.strokes
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.spectral
+   :members:
+```
 
-## `trace_matching`
+## strokes
 
-::: policosm.geoNetworks.trace_matching
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.strokes
+   :members:
+```
 
-## `travel_time`
+## trace_matching
 
-::: policosm.geoNetworks.travel_time
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.trace_matching
+   :members:
+```
+
+## travel_time
+
+```{eval-rst}
+.. automodule:: policosm.geoNetworks.travel_time
+   :members:
+```

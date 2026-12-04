@@ -2,44 +2,44 @@
 
 One-call extraction of OSM layers and French establishment registers.
 
-## `buildings`
+## buildings
 
-::: policosm.extractors.buildings
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.buildings
+   :members:
+```
 
-## `green_spaces`
+## green_spaces
 
-::: policosm.extractors.green_spaces
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.green_spaces
+   :members:
+```
 
-## `pois`
+## pois
 
-::: policosm.extractors.pois
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.pois
+   :members:
+```
 
-## `roads`
+## roads
 
-::: policosm.extractors.roads
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.roads
+   :members:
+```
 
-## `sirene`
+## sirene
 
-::: policosm.extractors.sirene
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.sirene
+   :members:
+```
 
-## `transportation`
+## transportation
 
-::: policosm.extractors.transportation
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.extractors.transportation
+   :members:
+```

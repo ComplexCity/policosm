@@ -11,7 +11,11 @@ network tools (simplification, cleaning, isochrones, multimodal travel times)
 and street-network measures inspired by [momepy](https://github.com/pysal/momepy)
 and [OSMnx](https://github.com/gboeing/osmnx).
 
-Documentation and tutorials: <https://complexcity.github.io/policosm/>
+Documentation, user guide and gallery: <https://complexcity.github.io/policosm/>
+
+policosm is not a replacement for OSMnx: it reads local extracts and goes deeper into the
+attributes of each street (per-mode access and safety, lanes, traffic controls, slopes). See
+[policosm and OSMnx](https://complexcity.github.io/policosm/osmnx.html).
 
 ## Installation
 
@@ -135,9 +139,9 @@ foot. `MultimodalNetwork.travel_times(origins, rules={"transit": None})` accepts
 the same rules (layers not listed keep their `time`). Worked example:
 [examples/notebooks/multilayer-network.ipynb](examples/notebooks/multilayer-network.ipynb).
 
-## 15-minute coverage by mode
+## Isochrone coverage by mode
 
-Pile up the 15-minute isochrones of every building on foot, by bike and by car;
+Pile up the isochrones of every building on foot, by bike and by car;
 each 50 m cell gets the number of isochrones covering it (low = poorly served):
 
 ```python
@@ -156,10 +160,10 @@ urban defaults) times a daytime traffic factor, plus delays at traffic lights,
 stop and give-way signs and junctions read from OSM nodes. Every table can be
 overridden. Example: [examples/notebooks/isochrone-coverage.ipynb](examples/notebooks/isochrone-coverage.ipynb).
 
-## Facilities within 15 minutes
+## Facilities within reach
 
 For every building, the number of facilities of each category within a time
-threshold, and a 15-minute score (share of categories present). The search runs
+threshold. The search runs
 from the facilities (fewer than buildings) and large regions are processed in
 tiles with a buffer as wide as a trip, so it scales to countries.
 
@@ -168,14 +172,13 @@ from policosm.geoNetworks import proximity
 
 counts = proximity.facility_counts_tiled(walk_edges, buildings, pois, pois["category"],
                                          threshold=900, tile_size=10_000, mode="foot")
-score = proximity.fifteen_minute_score(counts)          # 1.0: every category within reach
 # on one network already linked (connect_points) and timed:
 counts = proximity.facility_counts(network, building_nodes, poi_nodes, pois["category"], threshold=900)
 ```
 
 Facilities come from OSM with `extractors.facilities(pbf)` (nine categories:
 food, education, health, sport, culture, parks, eating, services, transit; pass
-your own tag mapping). Example: `examples/notebooks/fifteen-minute-city.ipynb`.
+your own tag mapping).
 
 In France, add the establishments of the SIRENE register (INSEE, NAF activity
 codes, Lambert coordinates; the 2.2 GB `StockEtablissement` parquet from
@@ -190,28 +193,6 @@ pois = merge_facilities(facilities(pbf).to_crs(crs), sirene.to_crs(crs), distanc
 ```
 
 Example: `examples/notebooks/sirene-and-osm-facilities.ipynb`.
-
-### Network or urban structure?
-
-`geoNetworks.concentric` adapts the concentric measurements of complex networks
-(Costa & Sporns 2005; Costa, Tognetti & Silva 2008; Silva et al. 2016) to places:
-what lies in successive rings of walking time (or of steps) around each
-building, and two stochastic null models to tell whether a building's access
-comes from where facilities are or from the street layout.
-
-```python
-from policosm.geoNetworks import concentric
-
-profiles = concentric.ring_profiles(network, building_nodes, poi_nodes, pois["category"],
-                                    rings=(180, 360, 540, 720, 900))     # per ring of 3 minutes
-topology = concentric.concentric_measures(streets, entrance_nodes, max_order=10)
-mean, std = concentric.urban_null_counts(network, building_nodes, poi_nodes, pois["category"],
-                                         candidates=building_nodes, runs=20)   # facilities moved
-null_streets = concentric.planar_null(streets, seed=0)                    # streets replaced
-z = concentric.z_scores(observed, mean, std)
-```
-
-Example: `examples/notebooks/network-or-urban-structure.ipynb`.
 
 ## Elevation, grades and GPS speeds
 
@@ -255,7 +236,7 @@ arcs = grades.to_arcs(grades.add_grades(roads, histogram=True))  # one row per d
 walk = energy.walk_energy(arcs, "frail")                   # time, speed, energy (J), feasible
 bike = energy.bike_energy(arcs, "pedelec")                 # + battery (J), walked (m)
 cars = energy.car_energy(grades.to_arcs(graded_car_roads, one_way="one_way"), "electric", nodes=nodes)
-coverage.coverage_by_mode(arcs, buildings, directed=True,  # 15-minute city of a frail walker
+coverage.coverage_by_mode(arcs, buildings, directed=True,  # coverage of a frail walker
                           travel_times={"foot:frail": lambda e: energy.walk_energy(e, "frail").query("feasible")})
 ```
 
@@ -301,7 +282,8 @@ poly = isochrone.IsochroneCalculator(edges, mode="bicycle").compute(origin_point
 | `snap_to_network`, `add_nodes` | snap points to edges; insert points (e.g. buildings) by splitting edges; `connect_points` for any locations |
 | `travel_time`, `isochrone` | travel-time weights (realistic urban car model), reachability, single/multi-origin isochrone polygons |
 | `coverage` | piled-up isochrones of every building: coverage heat maps and polygons, comparison of modes |
-| `proximity` | facilities of each category within T of every building, 15-minute score, tiled processing for large regions |
+| `green_exposure` | share of green along every street, distance to the nearest green space |
+| `proximity` | facilities of each category within a travel time of every building, tiled processing for large regions |
 | `concentric` | rings of travel time or steps around places (Costa concentric measures), urban and network null models, z-scores |
 | `grades` | elevation profiles of edges: climb, descent, grade, max grade, grade histogram; bridges and tunnels; both directions (`to_arcs`) |
 | `energy` | time, metabolic or fuel/battery energy and CO2 per arc for walking, cycling and driving profiles |

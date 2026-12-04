@@ -8,19 +8,19 @@ Every pair of consecutive nodes of a usable way becomes one edge
 
 Edge table (``Roads.dfe``), indexed by ``osm_id``:
 
-========================  ====================================================
-``u``, ``v``              OSM node ids (the edge goes from u to v)
-``highway``               OSM highway value (or inferred from foot/bicycle)
-``one_way``               bool
-``level``                 0..8 road level (:mod:`policosm.utils.levels`)
-``lanes``, ``width``      number of lanes, width in metres
-``bicycle``               bool, cycling allowed in this direction
-``bicycle_safety``        -1 (forbidden) .. 3 (separated track)
-``foot``, ``foot_safety`` pedestrian access and safety (-1 .. 3)
-``max_speed``             km/h, -1 when unknown
-``motorcar``              bool
-``geometry``              LineString u -> v
-========================  ====================================================
+=========================  ====================================================
+``u``, ``v``               OSM node ids (the edge goes from u to v)
+``highway``                OSM highway value (or inferred from foot/bicycle)
+``one_way``                bool
+``level``                  0..8 road level (:mod:`policosm.utils.levels`)
+``lanes``, ``width``       number of lanes, width in metres
+``bicycle``                bool, cycling allowed in this direction
+``bicycle_safety``         -1 (forbidden) .. 3 (separated track)
+``foot``, ``foot_safety``  pedestrian access and safety (-1 .. 3)
+``max_speed``              km/h, -1 when unknown
+``motorcar``               bool
+``geometry``               LineString u -> v
+=========================  ====================================================
 
 Directed networks (``directed=True``) get one arc per allowed direction:
 ``<id>`` follows the allowed direction, ``<id>-r`` is the reverse arc of a

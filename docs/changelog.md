@@ -1,5 +1,5 @@
 # Changelog
 
-```text
---8<-- "ChangeLog"
+```{literalinclude} ../ChangeLog
+:language: text
 ```

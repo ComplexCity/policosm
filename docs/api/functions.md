@@ -2,30 +2,30 @@
 
 Kernel density, centroids, boundaries and spatial indexes.
 
-## `boundaries`
+## boundaries
 
-::: policosm.functions.boundaries
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.functions.boundaries
+   :members:
+```
 
-## `centroids`
+## centroids
 
-::: policosm.functions.centroids
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.functions.centroids
+   :members:
+```
 
-## `kde`
+## kde
 
-::: policosm.functions.kde
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.functions.kde
+   :members:
+```
 
-## `spatial_index`
+## spatial_index
 
-::: policosm.functions.spatial_index
-    options:
-      show_root_heading: false
-      heading_level: 3
+```{eval-rst}
+.. automodule:: policosm.functions.spatial_index
+   :members:
+```
