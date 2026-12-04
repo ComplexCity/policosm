@@ -1,68 +1,121 @@
-#!/usr/bin/python
-# -*- coding: utf-8 -*-
-'''
-Created in February 2017 in ComplexCity Lab
+"""
+Nearest-neighbour helpers between GeoDataFrames.
 
-@author: github.com/fpfaende
+* :func:`nearest` — exact nearest geometry (any geometry type) with the
+  spatial index of geopandas.
+* :func:`ckdnearest` — fast approximate nearest *vertex* search with a
+  KD-tree (the notebook approach); exact for points, approximate for lines.
+* :func:`nearest_node` — nearest point of a node table to one location.
 
-what it does
+Created in February 2017 in ComplexCity Lab, @author: github.com/fpfaende
+"""
 
-graph
-
-how it works
-
-return
-
-
-'''
-
-import sys
-
-sys.path.insert(0, '/Users/fabien/workspace/github/policosm')
-
-
-def nearestNode(source, candidates):
-    nearestNode = {}
-    for key, point in candidates.iteritems():
-        nearestNode[source.distance(point)] = key
-    return min(nearestNode.keys()), nearestNode[min(nearestNode.keys())]
-
-
-import itertools
-from operator import itemgetter
+from __future__ import annotations
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-
-# TODO check this function
+import shapely
 from scipy.spatial import cKDTree
-from shapely.geometry import Point, LineString
+from shapely.geometry import Point
 
-gpd1 = gpd.GeoDataFrame([['John', 1, Point(1, 1)],
-                         ['Smith', 1, Point(2, 2)],
-                         ['Soap', 1, Point(0, 2)]],
-                        columns=['Name', 'ID', 'geometry'])
-gpd2 = gpd.GeoDataFrame([['Work', LineString([Point(100, 0), Point(100, 1)])],
-                         ['Shops', LineString([Point(101, 0), Point(101, 1), Point(102, 3)])],
-                         ['Home', LineString([Point(101, 0), Point(102, 1)])]],
-                        columns=['Place', 'geometry'])
+__all__ = ["nearest", "ckdnearest", "nearest_node"]
 
 
-def ckdnearest(gdfA, gdfB, gdfB_cols=['Place']):
-    A = np.concatenate(
-        [np.array(geom.coords) for geom in gdfA.geometry.to_list()])
-    B = [np.array(geom.coords) for geom in gdfB.geometry.to_list()]
-    B_ix = tuple(itertools.chain.from_iterable(
-        [itertools.repeat(i, x) for i, x in enumerate(list(map(len, B)))]))
-    B = np.concatenate(B)
-    ckd_tree = cKDTree(B)
-    dist, idx = ckd_tree.query(A, k=1)
-    idx = itemgetter(*idx)(B_ix)
-    gdf = pd.concat(
-        [gdfA, gdfB.loc[idx, gdfB_cols].reset_index(drop=True),
-         pd.Series(dist, name='dist')], axis=1)
-    return gdf
+def nearest(gdf_a: gpd.GeoDataFrame, gdf_b: gpd.GeoDataFrame, columns: list | None = None,
+            max_distance: float | None = None, distance_column: str = "nearest_distance") -> gpd.GeoDataFrame:
+    """
+    Attach to every row of *gdf_a* the nearest geometry of *gdf_b*.
+
+    Parameters
+    ----------
+    gdf_a, gdf_b : GeoDataFrame
+        Must share the same CRS (a projected one for metric distances).
+    columns : list of str, optional
+        Columns of *gdf_b* to copy (default: none, only the index).
+    max_distance : float, optional
+        Rows of *gdf_a* farther than this get ``NaN`` / no match.
+    distance_column : str
+        Name of the distance column.
+
+    Returns
+    -------
+    GeoDataFrame
+        Copy of *gdf_a* with ``nearest_index`` (index label in *gdf_b*), the
+        distance and the requested columns.  Ties keep the first match so
+        the output has exactly ``len(gdf_a)`` rows.
+    """
+    if gdf_a.crs != gdf_b.crs:
+        raise ValueError(f"CRS mismatch: {gdf_a.crs} != {gdf_b.crs}")
+    result = gdf_a.copy()
+    columns = list(columns or [])
+    result["nearest_index"] = pd.Series(np.nan, index=result.index, dtype=object)
+    result[distance_column] = np.nan
+    for col in columns:
+        result[col] = pd.Series(np.nan, index=result.index, dtype=object)
+    if len(gdf_a) == 0 or len(gdf_b) == 0:
+        return result
+    (idx_a, idx_b), dist = gdf_b.sindex.nearest(gdf_a.geometry, return_all=False, return_distance=True,
+                                                max_distance=max_distance)
+    labels_a = gdf_a.index[idx_a]
+    result.loc[labels_a, "nearest_index"] = gdf_b.index[idx_b].to_numpy()
+    result.loc[labels_a, distance_column] = dist
+    for col in columns:
+        result.loc[labels_a, col] = gdf_b[col].to_numpy()[idx_b]
+        if pd.api.types.is_numeric_dtype(gdf_b[col]):
+            result[col] = pd.to_numeric(result[col])
+    return result
 
 
-c = ckdnearest(gpd1, gpd2)
+def ckdnearest(gdf_a: gpd.GeoDataFrame, gdf_b: gpd.GeoDataFrame, gdf_b_cols: list | None = None) -> gpd.GeoDataFrame:
+    """
+    Nearest vertex search with a KD-tree (fast, approximate for lines).
+
+    Every point of *gdf_a* (centroids are used for non-point geometries) is
+    matched with the geometry of *gdf_b* owning the closest *vertex*.  For
+    long straight lines with distant vertices, prefer :func:`nearest`.
+
+    Returns a copy of *gdf_a* (reset index) with ``nearest_index``, ``dist``
+    and the columns *gdf_b_cols* of the matched rows.
+    """
+    gdf_b_cols = list(gdf_b_cols or [])
+    a_geoms = gdf_a.geometry
+    if not (a_geoms.geom_type == "Point").all():
+        a_geoms = a_geoms.centroid
+    a = shapely.get_coordinates(a_geoms.to_numpy())
+    b_geoms = gdf_b.geometry.to_numpy()
+    b, owner = shapely.get_coordinates(b_geoms, return_index=True)
+    if len(a) == 0 or len(b) == 0:
+        raise ValueError("both GeoDataFrames must contain geometries")
+    dist, idx = cKDTree(b).query(a, k=1)
+    rows = owner[idx]
+    out = gdf_a.reset_index(drop=True).copy()
+    out["nearest_index"] = gdf_b.index.to_numpy()[rows]
+    for col in gdf_b_cols:
+        out[col] = gdf_b[col].to_numpy()[rows]
+    out["dist"] = dist
+    return out
+
+
+def nearest_node(point: Point | tuple, nodes: gpd.GeoDataFrame) -> tuple[float, object]:
+    """
+    Nearest node of a node table to *point*.
+
+    Parameters
+    ----------
+    point : Point or (x, y)
+    nodes : GeoDataFrame
+        Point geometries indexed by node id.
+
+    Returns
+    -------
+    (distance, node_id)
+    """
+    if len(nodes) == 0:
+        raise ValueError("nodes is empty")
+    if not isinstance(point, Point):
+        point = Point(point)
+    coords = shapely.get_coordinates(nodes.geometry.to_numpy())
+    d = np.hypot(coords[:, 0] - point.x, coords[:, 1] - point.y)
+    i = int(np.argmin(d))
+    return float(d[i]), nodes.index[i]

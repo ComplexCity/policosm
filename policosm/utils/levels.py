@@ -13,15 +13,27 @@ see wikipedia https://en.wikipedia.org/wiki/Preferred_walking_speed
 """
 
 import logging
-logging.getLogger().setLevel(logging.INFO)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LEVEL = 3
+_unknown_highways: set = set()
 
 
-def get_level(highway):
-    try:
-        return levels[highway]
-    except KeyError:
-        logging.warning('level not found for tag highway – {0}, default to 3'.format(highway))
-        return 3
+def get_level(highway: str) -> int:
+    """
+    Integer level (0 = not a usable road .. 8 = motorway) of an OSM ``highway`` value.
+
+    Unknown values default to 3 (residential-like); a warning is logged once
+    per unknown value.
+    """
+    level = levels.get(highway)
+    if level is None:
+        if highway not in _unknown_highways:
+            _unknown_highways.add(highway)
+            logger.warning('level not found for tag highway=%s, default to %d', highway, DEFAULT_LEVEL)
+        return DEFAULT_LEVEL
+    return level
 
 
 levels_readable = {'levels': [

@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "policosm"
+version = "0.2.0"
+description = "Urban street networks from OpenStreetMap: per-mode access and safety, precise isochrones, slopes and energy, buildings, green spaces and facilities."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Fabien Pfaender" }]
+requires-python = ">=3.10"
+keywords = ["openstreetmap", "osm", "graph", "network", "street network", "isochrone", "urban analysis",
+            "isochrones", "cycling", "walkability", "accessibility", "green spaces", "sirene"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "shapely>=2.0",
+    "pyproj>=3.4",
+    "geopandas>=0.14",
+    "networkx>=3.0",
+    "osmium>=3.6",
+    "utm>=0.7",
+]
+
+[project.optional-dependencies]
+kde = ["scikit-learn>=1.2"]
+parquet = ["pyarrow>=10"]
+plot = ["matplotlib>=3.6"]
+elevation = ["rasterio>=1.3"]
+# graph-tool is not on PyPI (install it with conda or your OS package manager);
+# policosm uses it automatically for shortest paths when it is importable.
+all = ["scikit-learn>=1.2", "pyarrow>=10", "matplotlib>=3.6", "rasterio>=1.3"]
+dev = ["pytest>=7", "pytest-cov", "scikit-learn>=1.2", "pyarrow>=10", "matplotlib>=3.6", "build", "twine"]
+docs = ["sphinx>=7", "pydata-sphinx-theme>=0.16", "myst-nb>=1.1", "sphinx-design>=0.6", "sphinx-copybutton>=0.5"]
+
+[project.urls]
+Homepage = "https://github.com/ComplexCity/policosm"
+Documentation = "https://complexcity.github.io/policosm/"
+Source = "https://github.com/ComplexCity/policosm"
+Changelog = "https://github.com/ComplexCity/policosm/blob/master/ChangeLog"
+Issues = "https://github.com/ComplexCity/policosm/issues"
+
+[project.scripts]
+policosm = "policosm.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["policosm*"]
+exclude = ["policosm.tests*"]
+
+[tool.setuptools.package-data]
+"*" = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -ra -p no:dash"
+norecursedirs = ["data", ".ipynb_checkpoints", "env", ".venv", "examples"]
+filterwarnings = [
+    "ignore::DeprecationWarning:osmium.*",
+]
+markers = [
+    "integration: tests parsing the bundled OSM extracts in tests/data",
+]

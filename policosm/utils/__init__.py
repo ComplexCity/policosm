@@ -1,7 +1,5 @@
-from . import access
-from . import bicycles
-from . import cities
-from . import countries
-from . import levels
-from . import projections
-from . import serialization
+"""OSM tag parsing, access tables, levels, countries and projections."""
+
+from . import access, bicycles, cities, countries, levels, osm_files, projections, serialization, tags
+
+__all__ = ["access", "bicycles", "cities", "countries", "levels", "osm_files", "projections", "serialization", "tags"]
