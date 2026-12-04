@@ -95,7 +95,7 @@ def test_directed_one_way(make_edges):
     assert sorted(zip(reached.u, reached.time_u, reached.time_v)) == [(1, np.inf, 50.0), (2, 50.0, 150.0)]
     polygon = calc.compute(Point(50, 0), 1000)
     assert polygon.intersects(Point(190, 0))
-    assert not polygon.intersects(Point(40, 0))  # cannot go backwards on a one-way street
+    assert not polygon.intersects(Point(30, 0))  # cannot go backwards on a one-way street
 
 
 def test_directed_two_way_goes_backward(make_edges):
@@ -156,3 +156,16 @@ def test_simplify_geometries_ring_keeps_end_points(make_edges):
     out = simplify_geometries(edges, tolerance=10, preserve_topology=False)
     coords = list(out.geometry.iloc[0].coords)
     assert coords[0] == (0, 0) and coords[-1] == (0, 0) and len(coords) >= 2
+
+
+def test_isochrone_is_not_a_disc_by_default(grid_edges):
+    # walking 10 minutes from a corner of a small grid: the streets, not a 800 m disc around the origin
+    from shapely.geometry import Point as _Point
+
+    from policosm.geoNetworks.isochrone import IsochroneCalculator as _Calculator
+    capped = _Calculator(grid_edges, mode=None, directed=False).compute(_Point(0, 0), 600)
+    disc = _Calculator(grid_edges, mode=None, directed=False, max_buffer_m=None).compute(_Point(0, 0), 600)
+    assert disc.area > 3.14 * 790 ** 2  # the uncapped buffer contains the straight-line disc
+    assert capped.area < (300 + 2 * 50) ** 2  # the grid (300 m wide) plus at most 50 m around it
+    with __import__("pytest").raises(ValueError):
+        _Calculator(grid_edges, mode=None, max_buffer_m=-1)

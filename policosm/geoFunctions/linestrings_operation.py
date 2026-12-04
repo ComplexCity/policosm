@@ -117,7 +117,7 @@ def asymmetric_line_buffer(line: LineString, start_value: float, end_value: floa
     total = cumulative[-1]
     if total == 0:
         return Point(coords[0]).buffer(max(start_value, end_value))
-    radii = start_value + (end_value - start_value) * cumulative / total
+    radii = np.maximum(start_value + (end_value - start_value) * cumulative / total, 0.0)  # rounding below 0
     polygons = [
         asymmetric_segment_buffer(Point(coords[i]), Point(coords[i + 1]), float(radii[i]), float(radii[i + 1]))
         for i in range(len(coords) - 1)

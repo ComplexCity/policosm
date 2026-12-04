@@ -196,6 +196,30 @@ def test_coverage_by_mode_directed(make_grid, buildings):
     assert np.nanmax(result.grid) >= 1.0
 
 
+def test_coverage_by_mode_travel_times(grid_edges, buildings):
+    slow = lambda e: e.assign(time=e.geometry.length / 0.5)  # noqa: E731
+    results = coverage_by_mode(grid_edges, buildings, modes=["foot"], threshold_s=120.0, cell_size=25.0,
+                               travel_times={"foot:slow": slow})
+    assert list(results) == ["foot", "foot:slow"]
+    assert results["foot:slow"].label == "foot:slow, 2 min"
+    assert np.nansum(results["foot:slow"].grid > 0) < np.nansum(results["foot"].grid > 0)
+    # replacing a mode, and dropping the street of the first building: it is not counted
+    near = lambda e: e[e.geometry.centroid.y > 50].assign(time=e.geometry.length / 1.33)  # noqa: E731
+    only = coverage_by_mode(grid_edges, buildings, modes=["foot"], threshold_s=120.0, cell_size=25.0,
+                            travel_times={"foot": near})
+    assert list(only) == ["foot"] and np.nanmax(only["foot"].grid) == 1.0
+    with pytest.raises(KeyError):
+        coverage_by_mode(grid_edges, buildings, modes=[], travel_times={"foot:x": lambda e: e})
+    with pytest.raises(ValueError):
+        coverage_by_mode(grid_edges, buildings, modes=[], travel_times={"plane:x": slow})
+
+
+def test_coverage_by_mode_origins_on_nodes(grid_edges):
+    on_nodes = gpd.GeoSeries([Point(100, 0), Point(200, 100)], crs=2154)
+    result = coverage_by_mode(grid_edges, on_nodes, modes=["foot"], threshold_s=60.0, cell_size=25.0)["foot"]
+    assert result.total == 2.0 and np.nanmax(result.grid) >= 1.0
+
+
 def test_coverage_by_mode_errors(grid_edges, buildings):
     with pytest.raises(ValueError):
         coverage_by_mode(grid_edges, buildings, modes=["plane"])

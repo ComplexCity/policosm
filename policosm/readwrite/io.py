@@ -65,11 +65,22 @@ def encode_nested_columns(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _from_json(value):
+    """A JSON string written by :func:`encode_nested_columns`; recent GDAL may already return it as a list."""
+    if isinstance(value, str):
+        return json.loads(value)
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return _to_jsonable(list(value))
+    if isinstance(value, dict):
+        return value
+    return None
+
+
 def decode_nested_columns(df: pd.DataFrame) -> pd.DataFrame:
     """Inverse of :func:`encode_nested_columns`."""
     out = df.copy()
     for col in [c for c in df.columns if isinstance(c, str) and c.endswith(_JSON_SUFFIX)]:
-        out[col[: -len(_JSON_SUFFIX)]] = df[col].map(lambda s: json.loads(s) if isinstance(s, str) else None)
+        out[col[: -len(_JSON_SUFFIX)]] = df[col].map(_from_json)
         out = out.drop(columns=col)
     return out
 
@@ -114,7 +125,7 @@ def write_network(edges: gpd.GeoDataFrame, path: str | Path, nodes: gpd.GeoDataF
     if suffix == ".graphml":
         from policosm.geoNetworks.convert import gdf_to_nx
 
-        graph = gdf_to_nx(edges, nodes=nodes, directed=False, multigraph=True)
+        graph = gdf_to_nx(edges, nodes=nodes, directed=True, multigraph=True)  # keeps u -> v
         _write_graphml(graph, path, edges.crs, edges.index.name or "edge_id")
         return [path]
     edges_out = encode_nested_columns(edges.reset_index())

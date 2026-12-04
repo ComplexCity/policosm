@@ -1,3 +1,4 @@
+import pandas as pd
 import importlib.util
 import math
 from pathlib import Path
@@ -44,7 +45,7 @@ def test_buildings_way_and_multipolygon(write_osm):
     assert gdf.crs.to_epsg() == 4326
     house = gdf.loc[gdf.osm_id == 100].iloc[0]
     assert house.osm_type == 'way' and house.building == 'house' and house.height == 9.5 and house.levels == 3
-    assert house.amenity is None
+    assert house.amenity is None or pd.isna(house.amenity)
     school = gdf.loc[gdf.osm_id == 500].iloc[0]
     assert school.osm_type == 'relation' and school.amenity == 'school' and math.isnan(school.height)
     assert school.geometry.geom_type == 'MultiPolygon'

@@ -357,7 +357,7 @@ def _direction(geom: LineString, at_start: bool) -> np.ndarray:
         coords = coords[::-1]
     end = coords[-1]
     for previous in coords[-2::-1]:
-        if not np.allclose(previous, end):
+        if not np.allclose(previous, end, rtol=0.0, atol=1e-9):
             vector = end - previous
             return vector / np.linalg.norm(vector)
     return np.zeros(2)

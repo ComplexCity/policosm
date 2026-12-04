@@ -11,7 +11,16 @@ network tools (simplification, cleaning, isochrones, multimodal travel times)
 and street-network measures inspired by [momepy](https://github.com/pysal/momepy)
 and [OSMnx](https://github.com/gboeing/osmnx).
 
+Documentation and tutorials: <https://complexcity.github.io/policosm/>
+
 ## Installation
+
+```bash
+pip install policosm            # core
+pip install "policosm[all]"     # + scikit-learn, pyarrow, matplotlib, rasterio
+```
+
+From a clone, for development:
 
 ```bash
 pip install -e ".[dev]"
@@ -22,8 +31,16 @@ shapely 2, geopandas, networkx, pyosmium, pyproj). Optional extras:
 `kde` (scikit-learn), `parquet` (pyarrow), `plot` (matplotlib), `elevation`
 (rasterio, for raster elevation models and the Copernicus fallback).
 [graph-tool](https://graph-tool.skewed.de/) is used automatically for shortest
-paths when it is importable (`backend="auto"`); otherwise scipy is used and
-results are identical.
+paths, coverage and facility counts when it is importable (`backend="auto"`);
+otherwise scipy is used and results are identical. graph-tool is not on PyPI
+(Homebrew no longer builds it for Intel Macs): use the conda-forge environment
+in `environment-graph-tool.yml`:
+
+```bash
+micromamba env create -f environment-graph-tool.yml
+micromamba run -n policosm-gt pip install --no-deps -e .
+micromamba run -n policosm-gt python -m pytest
+```
 
 ## Quick start
 
@@ -34,7 +51,7 @@ import policosm as pco
 edges, nodes = pco.extractors.roads_network("city.osm.pbf", country_iso3="fra", simplify=True)
 
 buildings = pco.extractors.buildings_polygons("city.osm.pbf", project_to_meters=True)
-parks = pco.extractors.green_spaces("city.osm.pbf", project_to_meters=True)
+green = pco.extractors.green_spaces("city.osm.pbf", project_to_meters=True)  # trees, grass, parks...
 routes, stops, transit_edges = pco.extractors.transit_network("city.osm.pbf")
 ```
 
@@ -63,8 +80,25 @@ Every network is an **edge table**: a `GeoDataFrame` with
 
 Directed extracts contain one row per arc (`u → v`); two-way streets have two
 rows. The **node table** is indexed by node id with Point geometries.
-`policosm.geoNetworks.convert` converts both to and from networkx graphs
-(`gdf_to_nx`, `nx_to_gdf`).
+
+Tables stay light: extraction gives the columns above, and each analysis adds its
+own only when you call it (`add_grades`, `walk_energy`, `car_travel_time`...).
+`basic_edges(edges, keep=[...])` goes back to the core columns.
+
+### Graphs and locations
+
+```python
+from policosm.geoNetworks import basic_edges, connect_points, gdf_to_gt, gdf_to_nx
+from policosm.geoNetworks.convert import to_compact_graph
+
+g = gdf_to_nx(edges)                       # networkx (columns become edge attributes)
+gt = gdf_to_gt(edges, directed=True)       # graph-tool (conda), node_id / x / y vertex properties
+csr = to_compact_graph(edges).matrix       # scipy sparse matrix for scipy.sparse.csgraph
+# any places (lon/lat, points, buildings, any CRS) onto the network, one node id each
+network, ids = connect_points(edges, [(4.832, 45.758), (4.836, 45.767)], crs=4326)
+```
+
+Example: [examples/notebooks/graphs-and-locations.ipynb](examples/notebooks/graphs-and-locations.ipynb).
 
 ## Multi-layer networks
 
@@ -122,6 +156,63 @@ urban defaults) times a daytime traffic factor, plus delays at traffic lights,
 stop and give-way signs and junctions read from OSM nodes. Every table can be
 overridden. Example: [examples/notebooks/isochrone-coverage.ipynb](examples/notebooks/isochrone-coverage.ipynb).
 
+## Facilities within 15 minutes
+
+For every building, the number of facilities of each category within a time
+threshold, and a 15-minute score (share of categories present). The search runs
+from the facilities (fewer than buildings) and large regions are processed in
+tiles with a buffer as wide as a trip, so it scales to countries.
+
+```python
+from policosm.geoNetworks import proximity
+
+counts = proximity.facility_counts_tiled(walk_edges, buildings, pois, pois["category"],
+                                         threshold=900, tile_size=10_000, mode="foot")
+score = proximity.fifteen_minute_score(counts)          # 1.0: every category within reach
+# on one network already linked (connect_points) and timed:
+counts = proximity.facility_counts(network, building_nodes, poi_nodes, pois["category"], threshold=900)
+```
+
+Facilities come from OSM with `extractors.facilities(pbf)` (nine categories:
+food, education, health, sport, culture, parks, eating, services, transit; pass
+your own tag mapping). Example: `examples/notebooks/fifteen-minute-city.ipynb`.
+
+In France, add the establishments of the SIRENE register (INSEE, NAF activity
+codes, Lambert coordinates; the 2.2 GB `StockEtablissement` parquet from
+data.gouv.fr, read in batches) and merge them with OSM without duplicates:
+
+```python
+from policosm.extractors import facilities, merge_facilities, read_sirene
+
+sirene = read_sirene("StockEtablissement.parquet", departments=["69"])   # or communes=[...]
+pois = merge_facilities(facilities(pbf).to_crs(crs), sirene.to_crs(crs), distance=50,
+                        names=["osm", "sirene"])
+```
+
+Example: `examples/notebooks/sirene-and-osm-facilities.ipynb`.
+
+### Network or urban structure?
+
+`geoNetworks.concentric` adapts the concentric measurements of complex networks
+(Costa & Sporns 2005; Costa, Tognetti & Silva 2008; Silva et al. 2016) to places:
+what lies in successive rings of walking time (or of steps) around each
+building, and two stochastic null models to tell whether a building's access
+comes from where facilities are or from the street layout.
+
+```python
+from policosm.geoNetworks import concentric
+
+profiles = concentric.ring_profiles(network, building_nodes, poi_nodes, pois["category"],
+                                    rings=(180, 360, 540, 720, 900))     # per ring of 3 minutes
+topology = concentric.concentric_measures(streets, entrance_nodes, max_order=10)
+mean, std = concentric.urban_null_counts(network, building_nodes, poi_nodes, pois["category"],
+                                         candidates=building_nodes, runs=20)   # facilities moved
+null_streets = concentric.planar_null(streets, seed=0)                    # streets replaced
+z = concentric.z_scores(observed, mean, std)
+```
+
+Example: `examples/notebooks/network-or-urban-structure.ipynb`.
+
 ## Elevation, grades and GPS speeds
 
 Elevation comes from the most precise source available: IGN LiDAR HD (50 cm) then
@@ -148,6 +239,29 @@ trace_matching.speed_by_grade(passages, graded, modes=tracks)
 Bridges and tunnels follow a straight line between the points where they meet the
 ground. Trace names and author links are dropped unless `keep_metadata=True`.
 Example: [examples/notebooks/gps-speed-and-slope.ipynb](examples/notebooks/gps-speed-and-slope.ipynb).
+
+## Energy model
+
+Time and energy of every arc depend on the slope in the direction of travel and on who
+travels. Walking speed follows observed slope curves, capped by the metabolic power a
+profile can keep up; cycling solves the power balance (pushing harder uphill, braking
+downhill, walking the bike when too steep, e-bike motor); cars get fuel or battery energy
+and CO2 from road load and stops.
+
+```python
+from policosm.geoNetworks import coverage, energy, grades
+
+arcs = grades.to_arcs(grades.add_grades(roads, histogram=True))  # one row per direction
+walk = energy.walk_energy(arcs, "frail")                   # time, speed, energy (J), feasible
+bike = energy.bike_energy(arcs, "pedelec")                 # + battery (J), walked (m)
+cars = energy.car_energy(grades.to_arcs(graded_car_roads, one_way="one_way"), "electric", nodes=nodes)
+coverage.coverage_by_mode(arcs, buildings, directed=True,  # 15-minute city of a frail walker
+                          travel_times={"foot:frail": lambda e: energy.walk_energy(e, "frail").query("feasible")})
+```
+
+Profiles (`WALKERS`, `CYCLISTS`, `CARS`) are dataclasses: change any coefficient with
+`dataclasses.replace`. Sources and open questions: `reports/Energy based travel models with elevation.md`.
+Example: [examples/notebooks/energy-model.ipynb](examples/notebooks/energy-model.ipynb).
 
 ## Package map
 
@@ -180,14 +294,17 @@ poly = isochrone.IsochroneCalculator(edges, mode="bicycle").compute(origin_point
 
 | module | content |
 |---|---|
-| `convert` | `gdf_to_nx`, `nx_to_gdf`, `nodes_from_edges` |
+| `convert` | `gdf_to_nx`, `gdf_to_gt`, `nx_to_gdf`, `to_compact_graph`, `nodes_from_edges`, `basic_edges` |
 | `simplify`, `simplify_rdp` | merge degree-2 chains (directed or not), Douglas–Peucker geometries |
 | `layers` | `layer` column: combine, select, transfer nodes, per-layer cost rules |
 | `clean`, `filter`, `components` | loops, duplicates, components; filter by mode/level/attribute, clip; connect components |
-| `snap_to_network`, `add_nodes` | snap points to edges; insert points (e.g. buildings) by splitting edges |
+| `snap_to_network`, `add_nodes` | snap points to edges; insert points (e.g. buildings) by splitting edges; `connect_points` for any locations |
 | `travel_time`, `isochrone` | travel-time weights (realistic urban car model), reachability, single/multi-origin isochrone polygons |
 | `coverage` | piled-up isochrones of every building: coverage heat maps and polygons, comparison of modes |
-| `grades` | elevation profiles of edges: climb, descent, grade, max grade; bridges and tunnels |
+| `proximity` | facilities of each category within T of every building, 15-minute score, tiled processing for large regions |
+| `concentric` | rings of travel time or steps around places (Costa concentric measures), urban and network null models, z-scores |
+| `grades` | elevation profiles of edges: climb, descent, grade, max grade, grade histogram; bridges and tunnels; both directions (`to_arcs`) |
+| `energy` | time, metabolic or fuel/battery energy and CO2 per arc for walking, cycling and driving profiles |
 | `trace_matching` | GPS segments to edges, passages, observed speeds, speed by grade |
 | `preprocessing` | `close_gaps`, `extend_lines`, `consolidate_intersections`, `roundabout_simplification`, `remove_false_nodes` |
 | `metrics` | meshedness, gamma, cyclomatic, degree proportions, cul-de-sac length, densities, circuity, orientation entropy, `basic_stats`, `local_metrics` |

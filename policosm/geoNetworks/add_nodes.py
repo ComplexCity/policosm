@@ -41,7 +41,7 @@ from policosm.geoNetworks.snap_to_network import NetworkSnapper, as_points
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["add_nodes", "new_node_ids"]
+__all__ = ["add_nodes", "connect_points", "new_node_ids"]
 
 _TOLERANCE = 1e-6  # metres: projections closer than this to a vertex reuse it
 
@@ -238,3 +238,62 @@ def add_nodes(edges: gpd.GeoDataFrame, points, point_ids=None, max_distance: flo
     logger.debug("add_nodes: %d points linked, %d edges split, %d connectors", int(mapping["node_id"].notna().sum()),
                  len(removed), len(connector_rows))
     return result, mapping
+
+
+def connect_points(edges: gpd.GeoDataFrame, points, crs=None, max_distance: float | None = None,
+                   directed: bool = False, mode: str | None = None) -> tuple[gpd.GeoDataFrame, pd.Series]:
+    """
+    Put any locations on the network, ready for network calculations: the simple form of :func:`add_nodes`.
+
+    Each location is linked to its nearest edge (split at the projection, plus a short connector), and gets a
+    node id to use as a source or target (``reachable_nodes``, ``isochrone_coverage``, ``shortest paths``...).
+
+    Parameters
+    ----------
+    edges : GeoDataFrame
+        Edge table in a projected CRS.
+    points : (x, y) tuple, list of tuples, shapely geometry, sequence of geometries, GeoSeries or GeoDataFrame
+        Locations. Polygons and lines (buildings, parks...) use a point inside them. A GeoSeries or GeoDataFrame
+        is reprojected to the CRS of *edges*.
+    crs : optional
+        CRS of plain coordinates and geometries, e.g. ``4326`` for (lon, lat); default the CRS of *edges*.
+    max_distance : float, optional
+        Locations farther from the network (m) are not linked.
+    directed, mode :
+        As in :func:`add_nodes` (rows are arcs; only snap to edges open to this mode).
+
+    Returns
+    -------
+    edges : GeoDataFrame
+        The network with the new nodes and connectors.
+    node_ids : Series
+        Node id of every location (indexed like *points*), ``NaN`` when not linked.
+
+    Examples
+    --------
+    >>> network, ids = connect_points(edges, [(4.8357, 45.7640), (4.8320, 45.7578)], crs=4326)
+    >>> reachable_nodes(network, ids.dropna(), cutoff=900, weight="time")  # doctest: +SKIP
+    """
+    from shapely.geometry import Point
+    from shapely.geometry.base import BaseGeometry
+
+    if isinstance(points, (gpd.GeoDataFrame, gpd.GeoSeries)):
+        series = points.geometry if isinstance(points, gpd.GeoDataFrame) else points
+        if series.crs is None:
+            series = series.set_crs(crs if crs is not None else edges.crs)
+    else:
+        if isinstance(points, BaseGeometry):
+            items = [points]
+        elif isinstance(points, tuple) and len(points) in (2, 3) and np.isscalar(points[0]):
+            items = [Point(points)]
+        else:
+            items = [p if isinstance(p, BaseGeometry) else Point(p) for p in points]
+        series = gpd.GeoSeries(items, crs=crs if crs is not None else edges.crs)
+    if edges.crs is not None and series.crs != edges.crs:
+        series = series.to_crs(edges.crs)
+    not_points = series.geom_type != "Point"
+    if not_points.any():
+        series = series.copy()
+        series[not_points] = series[not_points].representative_point()
+    network, mapping = add_nodes(edges, series, max_distance=max_distance, directed=directed, mode=mode)
+    return network, mapping["node_id"].rename("node_id")

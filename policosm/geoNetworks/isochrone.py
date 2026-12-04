@@ -14,8 +14,10 @@ Workflow
    covered from both sides.  The origin edge is covered from the projected
    point in both travel directions.
 4. Each covered piece is buffered asymmetrically: the radius is the distance
-   still walkable off-network with the remaining time, so it shrinks to zero
-   at the reachability boundary.  The union of all buffers is the isochrone.
+   still walkable off-network with the remaining time, capped at
+   *max_buffer_m* (the depth of the places served by a street: you cannot walk
+   through buildings), so it shrinks to zero at the reachability boundary.
+   The union of all buffers is the isochrone.
 
 Created in 2024 in ComplexCity Lab, rewritten in 2026.
 @author: github.com/fpfaende
@@ -76,9 +78,10 @@ def covered_piece(line: LineString, t_start: float, cost: float, threshold: floa
     return substring(line, 0.0, fraction, normalized=True), threshold
 
 
-def _buffer_piece(line: LineString, t_start: float, t_end: float, threshold: float, speed: float):
-    r0 = max(threshold - t_start, 0.0) * speed
-    r1 = max(threshold - t_end, 0.0) * speed
+def _buffer_piece(line: LineString, t_start: float, t_end: float, threshold: float, speed: float,
+                  cap: float = np.inf):
+    r0 = min(max(threshold - t_start, 0.0) * speed, cap)
+    r1 = min(max(threshold - t_end, 0.0) * speed, cap)
     if line.length == 0:
         return Point(line.coords[0]).buffer(max(r0, r1)) if max(r0, r1) > 0 else None
     if r0 == 0 and r1 == 0:
@@ -115,6 +118,10 @@ class IsochroneCalculator:
         Column used as edge cost instead of ``length / speed`` (e.g. a
         pre-computed time or a safety-penalised time).
     backend : {'auto', 'scipy', 'graph_tool'}
+    max_buffer_m : float or None
+        Cap on the buffer radius around reached streets (50 m: the depth of the places a street serves). Without
+        a cap (``None``) the access walk at the origin is buffered by the whole budget, so every isochrone
+        contains the straight-line disc of radius ``threshold x buffer speed``.
 
     Examples
     --------
@@ -124,7 +131,8 @@ class IsochroneCalculator:
 
     def __init__(self, gdf: gpd.GeoDataFrame, mode: str | None = "foot", speed_m_s: float | None = None,
                  walk_speed_m_s: float = DEFAULT_WALK_SPEED_M_S, directed: bool = True,
-                 buffer_speed_m_s: float | None = None, weight: str | None = None, backend: str = "auto"):
+                 buffer_speed_m_s: float | None = None, weight: str | None = None, backend: str = "auto",
+                 max_buffer_m: float | None = 50.0):
         validate_edges(gdf, require_projected=True)
         if mode is not None and mode not in VALID_MODES:
             raise ValueError(f"mode must be one of {VALID_MODES} or None, got {mode!r}")
@@ -133,6 +141,9 @@ class IsochroneCalculator:
             DEFAULT_SPEEDS_M_S[mode] if mode else DEFAULT_WALK_SPEED_M_S)
         self.walk_speed = walk_speed_m_s
         self.buffer_speed = buffer_speed_m_s if buffer_speed_m_s is not None else walk_speed_m_s
+        self.max_buffer = np.inf if max_buffer_m is None else float(max_buffer_m)
+        if self.max_buffer < 0:
+            raise ValueError("max_buffer_m must be non-negative")
         if min(self.speed, self.walk_speed, self.buffer_speed) <= 0:
             raise ValueError("speeds must be positive")
         self.directed = directed
@@ -262,7 +273,7 @@ class IsochroneCalculator:
         reached = self._reachable_from_seeds(nodes, offsets, threshold_s)
         buffers = []
         for line, t_start, t_end in self._pieces(reached, snaps, origins, threshold_s):
-            polygon = _buffer_piece(line, t_start, t_end, threshold_s, self.buffer_speed)
+            polygon = _buffer_piece(line, t_start, t_end, threshold_s, self.buffer_speed, self.max_buffer)
             if polygon is not None and not polygon.is_empty:
                 buffers.append(polygon)
         if not buffers:

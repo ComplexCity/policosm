@@ -79,7 +79,7 @@ def _end_vectors(geom, node_is_start: bool) -> np.ndarray:
         origin = coords[-1]
         others = coords[-2::-1]
     for point in others:  # skip repeated vertices
-        if not np.allclose(point, origin):
+        if not np.allclose(point, origin, rtol=0.0, atol=1e-9):
             return point - origin
     return np.zeros(2)
 

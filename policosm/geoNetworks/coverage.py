@@ -37,7 +37,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
-from scipy.sparse.csgraph import dijkstra
+from policosm._backend import distance_rows
 from scipy.spatial import cKDTree
 
 from policosm.geoNetworks.convert import nodes_from_edges, to_compact_graph, validate_edges
@@ -197,7 +197,7 @@ def isochrone_coverage(edges: gpd.GeoDataFrame, origins: Iterable, threshold_s: 
                        weight: str | None = "time", directed: bool = False,
                        origin_weights: Iterable[float] | None = None, cell_size: float = 50.0,
                        buffer: float | None = None, bounds: Sequence[float] | None = None,
-                       batch_size: int = 128, label: str = "") -> IsochroneCoverage:
+                       batch_size: int = 128, label: str = "", backend: str = "auto") -> IsochroneCoverage:
     """
     Pile up the isochrones of *origins* and count the overlaps on a grid.
 
@@ -229,6 +229,8 @@ def isochrone_coverage(edges: gpd.GeoDataFrame, origins: Iterable, threshold_s: 
         Origins processed together (memory ~ batch_size x network size).
     label : str
         Title of the result.
+    backend : {'auto', 'scipy', 'graph_tool'}
+        Shortest-path engine (``auto``: graph-tool when installed).
 
     Returns
     -------
@@ -271,7 +273,7 @@ def isochrone_coverage(edges: gpd.GeoDataFrame, origins: Iterable, threshold_s: 
     for start in range(0, len(sources), step):
         batch = sources[start:start + step]
         w = source_weight[start:start + step]
-        dist = dijkstra(graph.matrix, directed=True, indices=batch, limit=threshold_s)
+        dist = distance_rows(graph, batch, limit=threshold_s, backend=backend)
         node_score += w @ (dist <= threshold_s)
         reached = dist[:, s_u] + s_before <= threshold_s
         if not directed:
@@ -319,7 +321,7 @@ def coverage_by_mode(edges: gpd.GeoDataFrame, origins, nodes: gpd.GeoDataFrame |
                      directed: bool = False, origin_weights: Iterable[float] | None = None,
                      speeds_m_s: Mapping[str, float] | None = None, car_options: Mapping | None = None,
                      access_speed_m_s: float = 1.33, cell_size: float = 50.0, buffer: float | None = None,
-                     batch_size: int = 128) -> dict[str, IsochroneCoverage]:
+                     batch_size: int = 128, travel_times: Mapping | None = None) -> dict[str, IsochroneCoverage]:
     """
     Isochrone coverage of the same origins for several travel modes, on one grid.
 
@@ -329,6 +331,8 @@ def coverage_by_mode(edges: gpd.GeoDataFrame, origins, nodes: gpd.GeoDataFrame |
     the branch is walked at *access_speed_m_s*), compute travel times
     (constant speed for foot and bicycle, :func:`~policosm.geoNetworks.travel_time.car_travel_time`
     for cars) and run :func:`isochrone_coverage`.
+
+    The parameters not described below are those of :func:`isochrone_coverage`.
 
     Parameters
     ----------
@@ -348,19 +352,26 @@ def coverage_by_mode(edges: gpd.GeoDataFrame, origins, nodes: gpd.GeoDataFrame |
         Keyword arguments of :func:`~policosm.geoNetworks.travel_time.car_travel_time`.
     access_speed_m_s : float
         Speed on the branch between an origin and the street.
-    Other parameters are those of :func:`isochrone_coverage`.
+    travel_times : mapping, optional
+        ``{name: function}`` replacing the travel time model: each function takes the street table of its mode
+        and returns it with a ``time`` column, and may drop rows (e.g. arcs too steep for a profile). A name that
+        is not a mode is ``"<mode>:<label>"``, e.g. ``{"foot:frail": lambda e: walk_energy(e, "frail")}``
+        (:mod:`policosm.geoNetworks.energy`); it is computed in addition to *modes*. Use arcs from
+        :func:`~policosm.geoNetworks.grades.to_arcs` and ``directed=True`` so that uphill and downhill differ.
 
     Returns
     -------
     dict
-        ``{mode: IsochroneCoverage}``, all on the same grid.
+        ``{mode: IsochroneCoverage}`` (plus one entry per extra name of *travel_times*), all on the same grid.
     """
     from policosm.geoNetworks.add_nodes import add_nodes
     from policosm.geoNetworks.filter import MODES, filter_by_mode
     from policosm.geoNetworks.travel_time import add_travel_time, car_travel_time
 
     validate_edges(edges, require_projected=True)
-    unknown = [m for m in modes if m not in MODES]
+    travel_times = dict(travel_times or {})
+    runs = [(m, m) for m in modes] + [(name, name.split(":")[0]) for name in travel_times if name not in modes]
+    unknown = [m for _, m in runs if m not in MODES]
     if unknown:
         raise ValueError(f"unknown mode(s) {unknown}; use {MODES}")
     if access_speed_m_s <= 0:
@@ -371,28 +382,40 @@ def coverage_by_mode(edges: gpd.GeoDataFrame, origins, nodes: gpd.GeoDataFrame |
     weights = None if origin_weights is None else np.asarray(list(origin_weights), dtype=float)
     bounds = tuple(edges.total_bounds)
     results = {}
-    for mode in modes:
+    for name, mode in runs:
         network = filter_by_mode(edges, mode)
         if len(network) == 0:
             raise ValueError(f"no edge is open to {mode}")
         linked, mapping = add_nodes(network, points, directed=directed, connector_attributes={"_branch": True})
+        if "_branch" not in linked.columns:  # every origin lies on the network: no connector
+            linked = linked.assign(_branch=False)
         branch = linked["_branch"].eq(True).to_numpy()
         streets = linked.loc[~branch].drop(columns="_branch")
-        if mode == "motorcar":
+        if name in travel_times:
+            streets = travel_times[name](streets)
+            if "time" not in streets.columns:
+                raise KeyError(f"travel_times[{name!r}] must return a 'time' column")
+        elif mode == "motorcar":
             streets = car_travel_time(streets, nodes, directed=directed, **dict(car_options or {}))
         else:
             speed = (speeds_m_s or {}).get(mode)
             streets = add_travel_time(streets, mode=mode, speed_m_s=speed)
         branches = linked.loc[branch].drop(columns="_branch")
+        if name in travel_times:  # keep only the branches still attached to the remaining streets
+            kept = pd.unique(np.concatenate([streets["u"].to_numpy(), streets["v"].to_numpy()]))
+            branches = branches[branches["u"].isin(kept) | branches["v"].isin(kept)]
         branches = branches.assign(time=branches.geometry.length.to_numpy() / access_speed_m_s)
         timed = pd.concat([streets, branches])
-        linked_points = mapping["node_id"].notna().to_numpy()
+        linked_points = mapping["node_id"].notna().to_numpy().copy()
+        if name in travel_times:  # origins whose street was dropped are not counted
+            present = pd.unique(np.concatenate([timed["u"].to_numpy(), timed["v"].to_numpy()]))
+            linked_points &= mapping["node_id"].isin(present).to_numpy()
         origin_ids = mapping["node_id"].to_numpy()[linked_points]
-        results[mode] = isochrone_coverage(
+        results[name] = isochrone_coverage(
             timed, origin_ids, threshold_s=threshold_s, weight="time", directed=directed,
             origin_weights=None if weights is None else weights[linked_points], cell_size=cell_size,
-            buffer=buffer, bounds=bounds, batch_size=batch_size, label=f"{mode}, {threshold_s / 60:g} min")
-        logger.info("coverage %s: %d origins", mode, int(linked_points.sum()))
+            buffer=buffer, bounds=bounds, batch_size=batch_size, label=f"{name}, {threshold_s / 60:g} min")
+        logger.info("coverage %s: %d origins", name, int(linked_points.sum()))
     return results
 
 

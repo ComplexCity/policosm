@@ -120,7 +120,7 @@ class COINS:
         for position, geom in enumerate(self.edges.geometry.to_numpy()):
             points = np.asarray(geom.coords, dtype=float)[:, :2]
             for a, b in zip(points[:-1], points[1:]):
-                if np.allclose(a, b):
+                if np.allclose(a, b, rtol=0.0, atol=1e-9):
                     continue  # repeated vertex
                 coords.append((a, b))
                 owners.append(position)

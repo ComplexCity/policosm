@@ -214,6 +214,52 @@ def _gt_shortest_distances(graph: CompactGraph, sources, offsets, limit):  # pra
     return d, p
 
 
+def _gt_graph(graph: CompactGraph):  # pragma: no cover - exercised only where graph_tool exists
+    """graph-tool copy of the compact graph (built once and cached), with its ``weight`` edge property."""
+    if graph._gt_graph is None:
+        g = _gt.Graph(directed=True)
+        g.add_vertex(graph.n)
+        coo = graph.matrix.tocoo()
+        weight = g.new_edge_property("double")
+        g.add_edge_list(np.column_stack([coo.row, coo.col, coo.data]), eprops=[weight])
+        g.ep["weight"] = weight
+        graph._gt_graph = g
+    return graph._gt_graph
+
+
+def reversed_graph(graph: CompactGraph) -> CompactGraph:
+    """The same graph with every arc reversed (distances *to* a vertex become distances *from* it)."""
+    if not graph.directed:
+        return graph
+    return CompactGraph(node_ids=graph.node_ids, position=graph.position, matrix=graph.matrix.T.tocsr(),
+                        directed=True)
+
+
+def distance_rows(graph: CompactGraph, sources, limit: float = np.inf, backend: str = "auto") -> np.ndarray:
+    """
+    Distances from each of *sources* (compact indices) to every vertex: an array ``(len(sources), n)``.
+
+    Vertices farther than *limit* get ``inf``. With graph-tool each search stops at *limit*; scipy also stops
+    there but its cost grows with the whole graph, so keep graphs local (tiles) for very large networks.
+    """
+    sources = np.atleast_1d(np.asarray(sources, dtype=np.int64))
+    if graph.n == 0 or len(sources) == 0:
+        return np.full((len(sources), graph.n), np.inf)
+    if resolve_backend(backend) == "graph_tool":  # pragma: no cover - exercised only where graph_tool exists
+        g = _gt_graph(graph)
+        weight = g.ep["weight"]
+        max_dist = None if np.isinf(limit) else float(limit)
+        rows = np.empty((len(sources), graph.n))
+        for i, s in enumerate(sources):
+            rows[i] = _gt_topology.shortest_distance(g, source=g.vertex(int(s)), weights=weight,
+                                                     max_dist=max_dist).a
+    else:
+        rows = np.atleast_2d(csgraph.dijkstra(graph.matrix, directed=True, indices=sources,
+                                              limit=limit if np.isfinite(limit) else np.inf))
+    rows[rows > limit] = np.inf
+    return rows
+
+
 def connected_components(graph: CompactGraph, strong: bool = False):
     """Return ``(n_components, labels)``; weak components unless *strong* is True on a directed graph."""
     connection = "strong" if (strong and graph.directed) else "weak"

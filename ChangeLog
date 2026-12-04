@@ -13,6 +13,16 @@ OSM extraction
 * Tag parsing moved to utils.tags; fixed get_lanes (always returned 1), widths, foot access
   overriding foot=no, one-way mutating tags, UTM EPSG padding/southern hemisphere.
 * New GreenSpaces, Boundaries; Buildings handles unsorted files and unit heights.
+* GreenSpaces extracts everything alive: forests, single trees, tree rows, tree-lined streets,
+  scrub, shrubs, hedges, flowerbeds, grass, wetlands, crops, parks and gardens (landcover=* too),
+  with genus, species, leaf type and cycle, height, circumference, crown diameter, denotation and
+  access; new categories flowers and plant.
+
+Packaging and documentation
+* Published on PyPI as policosm (wheel without data; extras kde, parquet, plot, elevation, all,
+  docs, dev); GitHub Actions for tests, PyPI trusted publishing and the documentation site.
+* Documentation website (MkDocs Material, API reference from docstrings, executed tutorial
+  notebooks): https://complexcity.github.io/policosm/
 * Public transport rewritten on PTv2 relations (routes, stops, transit edges) instead of
   name-based direction guessing; new MultimodalNetwork (walk + transit with waiting times).
 
@@ -46,6 +56,36 @@ Networks
   paged, cached, metadata dropped by default), trace_segments, classify_tracks.
   geoNetworks.trace_matching: match_segments (nearest edge with heading check),
   edge_passages, observed_speeds, speed_by_grade.
+* Energy model (geoNetworks.energy): per-arc time and energy for walkers (adult, older,
+  frail, child, wheelchair: Wood et al. slope curve capped by LCDA metabolic power, stairs,
+  maximum grade), cyclists (casual, commuter, older, pedelec, speed pedelec, cargo: power
+  balance, climb power rule, descent braking, walking the bike, EU pedelec motor) and cars
+  (petrol, diesel, electric: road load, stops, fuel or battery with regeneration, CO2).
+  add_grades(histogram=True) also stores a 13-bin grade histogram (grade_sections); grades.to_arcs splits
+  undirected edges into both directions with mirrored terrain; coverage_by_mode accepts
+  travel_times functions (e.g. a frail walker's coverage).
+* Graphs and locations: convert.gdf_to_gt (graph-tool graph with node and edge properties),
+  convert.basic_edges (back to the core columns), add_nodes.connect_points (any locations,
+  lon/lat or any CRS, polygons, onto the network; returns node ids).
+* Fixed: coverage_by_mode failed when every origin lay exactly on the network.
+* Proximity (geoNetworks.proximity): facility_counts (facilities per category within T of
+  every origin, searched from the facilities on the reversed network), fifteen_minute_score,
+  tiles and facility_counts_tiled for country-scale runs; link_places links origins and
+  facilities in one pass so tiled and whole-network counts are identical.
+* Facilities from OSM: classes.pois (Pois handler, CATEGORIES in nine 15-minute categories,
+  poi_category) and extractors.facilities.
+* SIRENE (extractors.sirene): read_sirene reads the StockEtablissement file (parquet or CSV) in
+  batches, keeps active located establishments, maps NAF rev. 2 codes to the facility categories
+  (NAF_CATEGORIES, naf_category) and reprojects per territory (territory_epsg, overseas UTM).
+  extractors.merge_facilities combines OSM and SIRENE (or any source) without duplicates.
+* Concentric measures (geoNetworks.concentric, after Costa et al.): ring_profiles (street nodes,
+  street length and places in rings of travel time), concentric_measures (ring size, concentric
+  degree, convergence, accessibility and symmetry in rings of steps), urban null
+  (shuffle_places, urban_null_counts), network null (planar_null), z_scores.
+* Backends: distance_rows / reversed_graph shared by coverage and proximity; isochrone_coverage
+  takes a backend argument and uses graph-tool when installed (environment-graph-tool.yml).
+* Compatibility with pandas 3, numpy 2.4, geopandas 1.2 and recent GDAL (read-only arrays,
+  GeoJSON list fields).
 * Snapping uses true point-to-line distance and arc length along the edge.
 * New: clean, filter, components, add_nodes (building linking from the notebooks), travel_time,
   preprocessing, metrics, centrality, strokes (COINS), space_syntax, graphlets, spectral, Distances.

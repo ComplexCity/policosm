@@ -1,0 +1,27 @@
+# Test and run policosm with graph-tool (not on PyPI; conda-forge builds it for Linux and macOS).
+#   micromamba env create -f environment-graph-tool.yml     (or conda / mamba)
+#   micromamba run -n policosm-gt pip install --no-deps -e .
+#   micromamba run -n policosm-gt python -m pytest
+name: policosm-gt
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - graph-tool-base
+  - numpy
+  - pandas
+  - scipy
+  - shapely
+  - pyproj
+  - geopandas
+  - networkx
+  - pyosmium
+  - utm
+  - scikit-learn
+  - pyarrow
+  - matplotlib
+  - rasterio
+  - pytest
+  - pytest-cov
+  - nbconvert
+  - ipykernel

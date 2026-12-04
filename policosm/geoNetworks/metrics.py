@@ -534,7 +534,7 @@ def local_metrics(network: GraphLike, radius: float = 5, distance: str | None = 
     degrees = _degrees(undirected)
     rows = {}
     for node in undirected.nodes:
-        sub = nx.ego_graph(undirected, node, radius=radius, distance=distance, undirected=True)
+        sub = nx.ego_graph(undirected, node, radius=radius, distance=distance)  # already undirected: no per-node copy
         rows[node] = _local_values(sub, degrees, length, wanted)
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "node_id"

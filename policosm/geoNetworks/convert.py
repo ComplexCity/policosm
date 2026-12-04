@@ -30,9 +30,12 @@ from shapely.geometry import LineString
 from policosm._backend import CompactGraph, build_compact_graph
 
 __all__ = [
+    "BASIC_COLUMNS",
+    "basic_edges",
     "edge_weights",
     "nodes_from_edges",
     "gdf_to_nx",
+    "gdf_to_gt",
     "nx_to_gdf",
     "to_compact_graph",
     "validate_edges",
@@ -157,6 +160,95 @@ def gdf_to_nx(edges: gpd.GeoDataFrame, nodes: gpd.GeoDataFrame | None = None, di
         for i in order:
             graph.add_edge(us[i], vs[i], **records[i])
     return graph
+
+
+def gdf_to_gt(edges: gpd.GeoDataFrame, directed: bool = False, length: str = "length",
+              attributes: bool | list = True):
+    """
+    Convert an edge table to a graph-tool graph (needs ``graph_tool``, installed with conda or a system package).
+
+    Vertices are numbered 0..n-1; the vertex property ``node_id`` holds the policosm node id, and ``x``, ``y``
+    the coordinates. Every row becomes one edge (parallel edges are kept) with the edge properties ``length``
+    (geometry length), ``edge_id`` (row label) and the columns of *edges*: numbers and booleans keep their type,
+    anything else is stored as a string; the geometry is not copied.
+
+    Parameters
+    ----------
+    edges : GeoDataFrame
+    directed : bool
+        Each row is the arc ``u -> v``.
+    length : str
+        Name of the length property (an existing column of that name is used as is).
+    attributes : bool or list of str
+        Copy every column (True), none (False) or only the listed ones.
+
+    Returns
+    -------
+    graph_tool.Graph
+        ``g.gp["crs"]`` holds the CRS as a string.
+    """
+    try:
+        import graph_tool as gt
+
+        gt.Graph  # a stub package without the compiled extension has no Graph
+    except (ImportError, AttributeError) as error:
+        raise ImportError("graph_tool is not installed (conda install -c conda-forge graph-tool); "
+                          "use gdf_to_nx or to_compact_graph instead") from error
+    validate_edges(edges)
+    nodes = nodes_from_edges(edges)
+    position = pd.Series(np.arange(len(nodes)), index=nodes.index)
+    graph = gt.Graph(directed=directed)
+    graph.add_vertex(len(nodes))
+    graph.add_edge_list(np.column_stack([position.loc[edges["u"].to_numpy()].to_numpy(),
+                                         position.loc[edges["v"].to_numpy()].to_numpy()]))
+    graph.gp["crs"] = graph.new_graph_property("string", "" if edges.crs is None else edges.crs.to_string())
+
+    def put(new_property, values, items):
+        """Typed property from a column; numbers go through the vectorised ``.a`` array (index order)."""
+        values = np.asarray(values)
+        kinds = {"b": "bool", "i": "int64_t", "u": "int64_t", "f": "double"}
+        if values.dtype.kind in kinds:
+            prop = new_property(kinds[values.dtype.kind])
+            prop.a = values
+        else:
+            prop = new_property("string")
+            for item, index in items():
+                prop[item] = str(values[index])
+        return prop
+
+    vertices = lambda: ((graph.vertex(i), i) for i in range(graph.num_vertices()))  # noqa: E731
+    arcs = lambda: ((e, int(graph.edge_index[e])) for e in graph.edges())  # noqa: E731
+    for name, values in (("node_id", nodes.index.to_numpy()), ("x", nodes["x"].to_numpy()),
+                         ("y", nodes["y"].to_numpy())):
+        graph.vp[name] = put(graph.new_vertex_property, values, vertices)
+    columns = [c for c in edges.columns if c not in (edges.geometry.name, "u", "v")]
+    if attributes is False:
+        columns = []
+    elif attributes is not True:
+        columns = [c for c in attributes if c in columns]
+    properties = {"edge_id": edges.index.to_numpy()}
+    if length not in edges.columns:
+        properties[length] = edges.geometry.length.to_numpy(dtype=float)
+    properties.update({c: edges[c].to_numpy() for c in columns})
+    for name, values in properties.items():
+        graph.ep[str(name)] = put(graph.new_edge_property, values, arcs)
+    return graph
+
+
+#: columns of a basic edge table: topology, geometry and what travel times and mode filters need
+BASIC_COLUMNS = ("u", "v", "highway", "one_way", "level", "max_speed", "foot", "bicycle", "motorcar", "layer")
+
+
+def basic_edges(edges: gpd.GeoDataFrame, keep=()) -> gpd.GeoDataFrame:
+    """
+    The edge table reduced to :data:`BASIC_COLUMNS` (those present), the geometry and the *keep* columns.
+
+    Analyses add columns on demand (``add_grades``, ``walk_energy``, ``car_travel_time``...); use this to go back
+    to a light table before saving or before another analysis.
+    """
+    keep = [keep] if isinstance(keep, str) else list(keep)
+    columns = [c for c in edges.columns if c in BASIC_COLUMNS or c in keep]
+    return edges[columns + [edges.geometry.name]].copy()
 
 
 def nx_to_gdf(graph: nx.Graph, crs=None) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:

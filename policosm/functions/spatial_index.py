@@ -24,12 +24,21 @@ def spatial_index(gdf: gpd.GeoDataFrame | gpd.GeoSeries) -> STRtree:
 
 def query(gdf: gpd.GeoDataFrame, geometry, predicate: str | None = "intersects") -> gpd.GeoDataFrame:
     """
-    Rows of *gdf* whose geometry satisfies *predicate* with *geometry*.
+    Rows of *gdf* whose geometry satisfies *predicate* with *geometry*: ``row.<predicate>(geometry)``.
 
-    With ``predicate=None`` only bounding boxes are compared (fast filter).
+    ``query(buildings, circle, "within")`` returns the buildings inside the circle. *predicate* is a shapely
+    binary predicate (``intersects``, ``within``, ``contains``, ``covers``, ``covered_by``, ``touches``,
+    ``crosses``, ``overlaps``, ``contains_properly``). With ``predicate=None`` only bounding boxes are compared
+    (fast filter).
     """
-    positions = gdf.sindex.query(geometry, predicate=predicate)
-    return gdf.iloc[np.sort(positions)]
+    positions = np.sort(gdf.sindex.query(geometry, predicate=None))
+    candidates = gdf.iloc[positions]
+    if predicate is None or not len(candidates):
+        return candidates
+    test = getattr(candidates.geometry, predicate, None)
+    if test is None:
+        raise ValueError(f"unknown predicate {predicate!r}")
+    return candidates[np.asarray(test(geometry), dtype=bool)]
 
 
 def nearest_geometries(gdf: gpd.GeoDataFrame, geometries, max_distance: float | None = None) -> pd.DataFrame:

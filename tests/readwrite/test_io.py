@@ -78,9 +78,34 @@ def test_graphml_round_trip(tmp_path, network):
     assert 1005 in nodes2.index
 
 
+def test_graphml_keeps_direction(tmp_path, network):
+    edges, nodes = network
+    edges = edges.copy()
+    # reverse half of the edges: u -> v must come back as written, geometry from u to v
+    flip = edges.index % 2 == 0
+    edges.loc[flip, ["u", "v"]] = edges.loc[flip, ["v", "u"]].to_numpy()
+    edges.loc[flip, "geometry"] = edges.loc[flip, "geometry"].reverse()
+    path = tmp_path / "directed.graphml"
+    write_network(edges, path, nodes)
+    edges2, _ = read_network(path)
+    edges2 = edges2.loc[edges.index]
+    assert (edges2.u.to_numpy() == edges.u.to_numpy()).all() and (edges2.v.to_numpy() == edges.v.to_numpy()).all()
+    assert all(a.equals(b) for a, b in zip(edges2.geometry, edges.geometry))
+
+
 def test_errors(tmp_path, network):
     edges, _ = network
     with pytest.raises(ValueError):
         write_network(edges, tmp_path / "net.csv")
     with pytest.raises(FileNotFoundError):
         read_network(tmp_path / "missing.gpkg")
+
+
+def test_decode_accepts_lists_from_recent_gdal():
+    import numpy as np
+    import pandas as pd
+
+    from policosm.readwrite.io import decode_nested_columns
+
+    df = pd.DataFrame({"path__json": ['[1, 2]', [3, 4], np.array([5, 6]), {"a": 1}, None]})
+    assert decode_nested_columns(df)["path"].tolist() == [[1, 2], [3, 4], [5, 6], {"a": 1}, None]

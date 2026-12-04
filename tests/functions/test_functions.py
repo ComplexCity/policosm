@@ -155,6 +155,13 @@ def test_spatial_index_query_and_nearest(grid_edges):
     assert len(hits) == 0
     hits = query(grid_edges, Point(100, 100).buffer(1))
     assert len(hits) == 4
+    # rows <predicate> geometry: edges within a large box, not the box within edges
+    inside = query(grid_edges, box(-1, -1, 101, 101), predicate="within")
+    assert len(inside) == 4
+    assert len(query(grid_edges, box(-1, -1, 101, 101), predicate="contains")) == 0
+    assert len(query(grid_edges, box(-1, -1, 101, 101), predicate=None)) > 4
+    with pytest.raises(ValueError):
+        query(grid_edges, box(0, 0, 1, 1), predicate="nonsense")
     nearest = nearest_geometries(grid_edges, [Point(150, 102), Point(1000, 1000)], max_distance=10)
     assert list(nearest.input_position) == [0]
     row = grid_edges.loc[nearest["index"].iloc[0]]

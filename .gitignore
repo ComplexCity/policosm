@@ -15,3 +15,8 @@
 .ipynb_checkpoints/
 __pycache__/
 examples/notebooks/gps-cache/
+/tests/data/sirene/
+/docs/tutorials/*.ipynb
+/site/
+/dist/
+/build/

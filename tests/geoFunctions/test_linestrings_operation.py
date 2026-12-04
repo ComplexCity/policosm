@@ -78,3 +78,15 @@ def test_asymmetric_line_buffer_degenerate_line_and_repeated_vertices():
     assert asymmetric_line_buffer(point_line, 1.0, 2.0).area == pytest.approx(Point(5, 5).buffer(2.0).area)
     repeated = LineString([(0, 0), (0, 0), (10, 0)])
     assert asymmetric_line_buffer(repeated, 2.0, 1.0).contains(Point(5, 1.4))
+
+
+def test_asymmetric_line_buffer_rounding_to_zero():
+    # the radius interpolated at the last vertex rounds to -6e-14 here; it must be clipped, not rejected
+    from shapely.geometry import LineString as _Line
+
+    from policosm.geoFunctions.linestrings_operation import asymmetric_line_buffer as _buffer
+    line = _Line([[3730675.53, 3288334.75], [3730709.15, 3288377.02], [3730756.09, 3288378.25],
+                  [3730762.08, 3288396.33], [3730766.85, 3288426.34], [3730779.94, 3288439.63],
+                  [3730794.43, 3288444.61]])
+    polygon = _buffer(line, 364.298, 0.0)
+    assert polygon.area > 0 and polygon.contains(line.interpolate(0.5, normalized=True))

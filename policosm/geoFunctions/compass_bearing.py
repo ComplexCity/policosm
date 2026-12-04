@@ -114,9 +114,9 @@ def average_compass_bearing_line(line: LineString) -> float:
     """
     Length-weighted circular mean bearing of the segments of *line*.
 
-    Each segment contributes its bearing weighted by its length, which is
-    more robust than the bearing between the two extremities for curved
-    streets.
+    The length-weighted sum of the segment directions is the vector from the first to the last vertex, so this
+    equals the bearing between the two extremities (``edge_bearings(method="endpoints")``, which is faster). It is
+    kept for compatibility; for the orientation of curved streets, use the bearings of their segments.
 
     Parameters
     ----------
