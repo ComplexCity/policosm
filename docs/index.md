@@ -98,6 +98,7 @@ user-guide
 gallery
 api/index
 case-studies
+assumptions
 osmnx
 changelog
 ```

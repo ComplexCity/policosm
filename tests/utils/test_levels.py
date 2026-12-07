@@ -9,10 +9,10 @@ from policosm.utils.levels import France, get_level, levels
 @pytest.mark.parametrize('level, highways', [
     (0, ['construction', 'demolished', 'raceway', 'abandoned', 'disused', 'foo', 'no', 'projected', 'planned',
          'proposed', 'razed', 'dismantled', 'historic']),
-    (1, ['stairway', 'stairs', 'elevator', 'corridor', 'hallway', 'slide']),
+    (1, ['steps', 'stairway', 'stairs', 'elevator', 'corridor', 'hallway', 'slide']),
     (2, ['services', 'busway', 'bus_guideway', 'access', 'bus_stop', 'via_ferrata', 'access_ramp',
          'emergency_access_point', 'emergency_bay', 'service', 'footway', 'traffic_island', 'virtual', 'cyleway',
-         'cycleway', 'byway', 'path', 'track', 'pedestrian', 'steps', 'platform', 'bridleway', 'rest_area', 'escape']),
+         'cycleway', 'byway', 'path', 'track', 'pedestrian', 'platform', 'bridleway', 'rest_area', 'escape']),
     (3, ['residential', 'yes', 'unclassified', 'crossing', 'unknown', 'bridge', 'lane', 'ford', 'psv',
          'living_street', 'alley']),
     (4, ['tertiary', 'tertiary_link', 'turning_circle', 'road', 'roundabout', 'ice_road']),

@@ -174,11 +174,11 @@ def test_level_bounds_and_non_roads(write_osm):
     ]
     path = write_osm(nodes=NODES, ways=ways)
     _, edges, _ = parse(path)
-    assert sorted(edges.index) == ['101-0', '103-0']
+    assert sorted(edges.index) == ['101-0']
     _, edges, _ = parse(path, level_lower_bound=3)
     assert len(edges) == 0
     _, edges, _ = parse(path, level_lower_bound=0, level_upper_bound=1)
-    assert sorted(edges.index) == ['100-0']
+    assert sorted(edges.index) == ['100-0', '103-0']
 
 
 def test_inferred_highway_from_foot(write_osm):
