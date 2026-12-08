@@ -1,31 +1,12 @@
-improvements
-============
+TODO
+====
 
-future features include
-* filter network and remove edge with certain attributes or values
-* perform KDE on any attribute or value
-* implement special distance with KDE
-* finish network display with chosen attribute
-* compute basic stats on the graph (degree distribution, edge distribution, shortest path, etc.)
-* add centrality measures
-* add time travel function (time travel distance based on levels on osm) 
-* create a simpler graph, no attributes ! -> coonectivity measures ? 
-* add complex measures
-	* average streets per node
-	* proportion of streets per node
-	* average street length
-	* node/intersection, edge/street density
-	* average circuity
-	* diameter/periphery, radius/center
-	* node/edge connectivity
-	* average node connectivity
-	* clustering coefficient
-	* average clustering coefficient betweenness centrality
-	* average betweenness centrality closeness centrality
-	* average closeness centrality PageRank
-	* multiple centrality assessment
-	* space syntax
+Done in 0.2.0: filtering, KDE, travel time, basic stats, centralities, connectivity measures,
+streets-per-node, densities, circuity, diameter/radius, clustering, MCA, space syntax, graphlets.
 
-
-add graphlets
-
+Next
+* plotting helpers (network coloured by an attribute, isochrone maps)
+* max-speed based car travel times calibrated on real traffic data
+* GTFS import to complement OSM public transport (real headways and timetables)
+* turn restrictions (OSM restriction relations) in directed networks
+* benchmarks on a full city extract (e.g. tests/data/Paris.osm.pbf)

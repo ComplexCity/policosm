@@ -1,0 +1,13 @@
+/* clean white look, close to the scientific Python documentation sites */
+html[data-theme="light"] {
+  --pst-color-primary: #1f6f8b;
+  --pst-color-secondary: #2a9d8f;
+  --pst-color-link: #1f6f8b;
+  --pst-color-background: #ffffff;
+  --pst-color-on-background: #ffffff;
+}
+.bd-article-container { max-width: 52em; }
+.gallery-card img { padding: 0.6em; background: #ffffff; }
+.gallery-card .sd-card-title { font-size: 0.95em; }
+.gallery-card .sd-card-body { font-size: 0.85em; }
+.case-study { border-left: 3px solid var(--pst-color-primary); padding-left: 1em; margin: 1.5em 0; }

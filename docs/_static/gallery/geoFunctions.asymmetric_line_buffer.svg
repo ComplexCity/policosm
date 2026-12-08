@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="171.72pt" height="80.853619pt" viewBox="0 0 171.72 80.853619" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.7.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 80.853619 
+L 171.72 80.853619 
+L 171.72 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="PolyCollection_1">
+    <defs>
+     <path id="m1914797bcf" d="M 99.137518 -4.579741 
+L 95.472592 -5.497757 
+L 52.928593 -25.124673 
+L 6.545856 -8.028908 
+L 5.092418 -8.318014 
+L 4.525315 -9.687122 
+L 5.216315 -10.839986 
+L 49.139117 -39.254671 
+L 51.802886 -40.35804 
+L 54.686128 -40.35804 
+L 96.087609 -31.482159 
+L 133.661212 -70.58114 
+L 138.292416 -74.015875 
+L 143.721254 -75.958344 
+L 149.480196 -76.241263 
+L 155.073287 -74.840267 
+L 158.470148 -73.024607 
+L 161.447521 -70.58114 
+L 163.890987 -67.603767 
+L 165.706647 -64.206907 
+L 166.824725 -60.521098 
+L 167.202254 -56.687986 
+L 166.824725 -52.854873 
+L 165.706647 -49.169065 
+L 163.890987 -45.772204 
+L 161.447521 -42.794831 
+L 158.470148 -40.351364 
+L 107.552106 -6.687485 
+L 104.136696 -5.072117 
+L 101.661355 -4.579741 
+L 99.137518 -4.579741 
+z
+" style="stroke: #1f77b4; stroke-opacity: 0.3; stroke-width: 0.6"/>
+    </defs>
+    <g clip-path="url(#p94f97cca98)">
+     <use xlink:href="#m1914797bcf" x="0" y="80.853619" style="fill: #1f77b4; fill-opacity: 0.3; stroke: #1f77b4; stroke-opacity: 0.3; stroke-width: 0.6"/>
+    </g>
+   </g>
+   <g id="LineCollection_1">
+    <path d="M 6.089577 71.320563 
+L 53.244507 47.743099 
+L 100.399437 63.461408 
+L 147.554366 24.165634 
+" clip-path="url(#p94f97cca98)" style="fill: none; stroke: #444444; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_1">
+    <defs>
+     <path id="m470930709d" d="M 0 2 
+C 0.530406 2 1.03916 1.789267 1.414214 1.414214 
+C 1.789267 1.03916 2 0.530406 2 0 
+C 2 -0.530406 1.789267 -1.03916 1.414214 -1.414214 
+C 1.03916 -1.789267 0.530406 -2 0 -2 
+C -0.530406 -2 -1.03916 -1.789267 -1.414214 -1.414214 
+C -1.789267 -1.03916 -2 -0.530406 -2 0 
+C -2 0.530406 -1.789267 1.03916 -1.414214 1.414214 
+C -1.03916 1.789267 -0.530406 2 0 2 
+z
+" style="stroke: #ffffff; stroke-width: 0.4"/>
+    </defs>
+    <g clip-path="url(#p94f97cca98)">
+     <use xlink:href="#m470930709d" x="6.089577" y="71.320563" style="fill: #ff7f0e; stroke: #ffffff; stroke-width: 0.4"/>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p94f97cca98">
+   <rect x="2.16" y="2.16" width="167.4" height="76.533619"/>
+  </clipPath>
+ </defs>
+</svg>

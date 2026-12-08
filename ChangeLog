@@ -1,0 +1,102 @@
+0.2.0 (2026-12)
+===============
+Complete rewrite on Python >= 3.10, pyosmium 3, shapely 2, geopandas, networkx 3, scipy.
+
+Packaging
+* pyproject.toml replaces setup.py; extras kde, parquet, plot, dev; `policosm` CLI entry point.
+* graph_tool, imposm, rdp, more_itertools, geoparquet, pint, rtree, descartes are no longer needed.
+  graph_tool is optional (shortest paths, backend="auto").
+* `import policosm` is lazy; no module changes logging configuration or sys.path at import.
+
+OSM extraction
+* Roads reads node locations from ways (no full node table in memory) and builds tables vectorised.
+* Tag parsing moved to utils.tags; fixed get_lanes (always returned 1), widths, foot access
+  overriding foot=no, one-way mutating tags, UTM EPSG padding/southern hemisphere.
+* New GreenSpaces, Boundaries; Buildings handles unsorted files and unit heights.
+* GreenSpaces extracts everything alive: forests, single trees, tree rows, tree-lined streets,
+  scrub, shrubs, hedges, flowerbeds, grass, wetlands, crops, parks and gardens (landcover=* too),
+  with genus, species, leaf type and cycle, height, circumference, crown diameter, denotation and
+  access; new categories flowers and plant.
+
+Packaging and documentation
+* Published on PyPI as policosm (wheel without data; extras kde, parquet, plot, elevation, all,
+  docs, dev); GitHub Actions for tests, PyPI trusted publishing and the documentation site.
+* Documentation website (Sphinx, PyData theme: user guide of executed notebooks, function gallery,
+  API reference from docstrings, case studies, comparison with OSMnx): https://complexcity.github.io/policosm/
+* Public transport rewritten on PTv2 relations (routes, stops, transit edges) instead of
+  name-based direction guessing; new MultimodalNetwork (walk + transit with waiting times).
+
+Networks
+* simplify rewritten without graph_tool; no longer mutates its input; rings keep an anchor.
+* Isochrones: no gaps (all reachable edges buffered), walking-speed buffers, multi-origin,
+  custom weights, both ends of the snapped edge.
+* Multi-layer networks: every edge producer writes a `layer` column (road, transit, virtual);
+  geoNetworks.layers combines tables, finds transfer nodes, selects layers and applies
+  per-layer cost rules (layer_weights); MultimodalNetwork.travel_times(rules=...).
+* Isochrone coverage (geoNetworks.coverage): isochrone_coverage, coverage_by_mode and
+  coverage_difference pile up the isochrones of every building on a grid (heat map,
+  class polygons, per-building score) for foot, bicycle and car.
+* travel_time.car_travel_time: limits (maxspeed or urban defaults) x traffic factors plus
+  delays at traffic lights / stop / give way / junctions; signal nodes of one intersection
+  share one wait.  Roads reads traffic controls into the node table (`control` column).
+* Access fix: steps, corridors and platforms are pedestrian only (cars and bikes were allowed
+  on steps in France); service roads allow cars in every country; highway rules now beat
+  the per-level fallback.
+* MultimodalNetwork branches stops to the nearest walkable edge with add_nodes (like buildings)
+  instead of a straight line to the nearest node, joins walking components
+  (connect_walk_components=True), keeps the layer of its walk input and exposes stop_links;
+  max_connection_distance=None links every stop.
+* Elevation (geoFunctions.elevation): elevation_at with a source hierarchy (default_provider):
+  IGN Géoplateforme altimetry (LiDAR HD 50 cm, then RGE ALTI) in France, Copernicus GLO-30
+  COGs worldwide; RasterProvider for any DEM, ChainProvider, FunctionProvider.
+* Grades (geoNetworks.grades): add_grades samples and smooths edge profiles (ele_u, ele_v,
+  climb, descent, grade, max_grade); bridges and tunnels are interpolated between the
+  points where they meet the ground.  Roads reads `bridge` and `tunnel` flags.
+* GPS traces (readwrite.gps): parse_gpx, fetch_osm_trackpoints (public OSM traces, tiled,
+  paged, cached, metadata dropped by default), trace_segments, classify_tracks.
+  geoNetworks.trace_matching: match_segments (nearest edge with heading check),
+  edge_passages, observed_speeds, speed_by_grade.
+* Energy model (geoNetworks.energy): per-arc time and energy for walkers (adult, older,
+  frail, child, wheelchair: Wood et al. slope curve capped by LCDA metabolic power, stairs,
+  maximum grade), cyclists (casual, commuter, older, pedelec, speed pedelec, cargo: power
+  balance, climb power rule, descent braking, walking the bike, EU pedelec motor) and cars
+  (petrol, diesel, electric: road load, stops, fuel or battery with regeneration, CO2).
+  add_grades(histogram=True) also stores a 13-bin grade histogram (grade_sections); grades.to_arcs splits
+  undirected edges into both directions with mirrored terrain; coverage_by_mode accepts
+  travel_times functions (e.g. a frail walker's coverage).
+* Graphs and locations: convert.gdf_to_gt (graph-tool graph with node and edge properties),
+  convert.basic_edges (back to the core columns), add_nodes.connect_points (any locations,
+  lon/lat or any CRS, polygons, onto the network; returns node ids).
+* Fixed: coverage_by_mode failed when every origin lay exactly on the network.
+* Green exposure (geoNetworks.green_exposure): street_green_ratio (share of green in a band beyond
+  the carriageway of every street), distance_to_green (Voronoi regions approximated as circles,
+  averaged per zone), green_polygons (trees, hedges and parks as disjoint polygons).
+* Proximity (geoNetworks.proximity): facility_counts (facilities per category within T of
+  every origin, searched from the facilities on the reversed network), fifteen_minute_score,
+  tiles and facility_counts_tiled for country-scale runs; link_places links origins and
+  facilities in one pass so tiled and whole-network counts are identical.
+* Facilities from OSM: classes.pois (Pois handler, CATEGORIES in nine facility categories,
+  poi_category) and extractors.facilities.
+* SIRENE (extractors.sirene): read_sirene reads the StockEtablissement file (parquet or CSV) in
+  batches, keeps active located establishments, maps NAF rev. 2 codes to the facility categories
+  (NAF_CATEGORIES, naf_category) and reprojects per territory (territory_epsg, overseas UTM).
+  extractors.merge_facilities combines OSM and SIRENE (or any source) without duplicates.
+* Concentric measures (geoNetworks.concentric, after Costa et al.): ring_profiles (street nodes,
+  street length and places in rings of travel time), concentric_measures (ring size, concentric
+  degree, convergence, accessibility and symmetry in rings of steps), urban null
+  (shuffle_places, urban_null_counts), network null (planar_null), z_scores.
+* Backends: distance_rows / reversed_graph shared by coverage and proximity; isochrone_coverage
+  takes a backend argument and uses graph-tool when installed (environment-graph-tool.yml).
+* Compatibility with pandas 3, numpy 2.4, geopandas 1.2 and recent GDAL (read-only arrays,
+  GeoJSON list fields).
+* Snapping uses true point-to-line distance and arc length along the edge.
+* New: clean, filter, components, add_nodes (building linking from the notebooks), travel_time,
+  preprocessing, metrics, centrality, strokes (COINS), space_syntax, graphlets, spectral, Distances.
+* New geoFunctions: geodesic_buffer, random_points_in_polygon, nearest; functions: kde, envelopes,
+  weighted centroids, spatial index; readwrite.io network read/write (gpkg, parquet, geojson, graphml).
+
+Renamed / removed legacy APIs (networkx 1.x based): linkNewNodes -> add_nodes,
+connectGraphComponents -> components.connect_components, addTimeTravelToEdges and
+accessible_travelling_zone -> travel_time, simplifyRDP -> simplify_rdp, functions.get* ->
+functions.boundaries / centroids / kde / spatial_index, extractors.roadsGraph -> roads_network.
+The pre-rewrite sources are kept in git under refs/backup/pre-rewrite.

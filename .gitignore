@@ -7,3 +7,22 @@
 /policosm/classes/paris-vertices.pkl
 /policosm/classes/paris-edges.pkl
 /tests/data/Paris.osm.pbf
+/policosm/classes/.paris-edges.pkl.icloud
+/policosm/classes/.test_graph_edges.pkl.icloud
+/.venv/
+/env/
+.coverage
+.ipynb_checkpoints/
+__pycache__/
+examples/notebooks/gps-cache/
+/tests/data/sirene/
+/docs/tutorials/*.ipynb
+/site/
+/docs/_build/
+/docs/gallery.md
+/docs/jupyter_execute/
+/dist/
+/build/
+
+# private research notebooks (never pushed)
+/examples/confidential/

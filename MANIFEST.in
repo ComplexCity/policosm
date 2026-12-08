@@ -2,10 +2,10 @@ include README.md
 include LICENSE
 include ChangeLog
 
-#get example folder involved
-graft examples
+# notebooks, test data and documentation stay on GitHub (they are large)
+prune examples
+prune tests
+prune docs
+prune policosm/classes/test_graph
 
-# Patterns to exclude from any directory
-global-exclude *~
-global-exclude *.pyo
-global-exclude *.pyc
+global-exclude *~ *.py[cod] *.pkl *.pbf .DS_Store

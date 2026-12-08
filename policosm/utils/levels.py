@@ -5,30 +5,61 @@ Created in June 2016 in ComplexCity Lab
 
 @author: github.com/fpfaende
 
-what it does
-define integer roads levels according to highway tag in open street map
-define average speeds for levels in cities. TODO A precise study shall make it better (tomtom traffic for example)
-see wikipedia https://en.wikipedia.org/wiki/Preferred_walking_speed
+Integer road levels (0 = not usable .. 8 = motorway) from the OSM ``highway`` tag, and
+average speeds per level.
 
+.. warning::
+   The level classification is an **assumption of policosm's author** (2016), not a standard and not
+   validated against observed traffic.  It groups the ``highway`` values of the OpenStreetMap wiki
+   (https://wiki.openstreetmap.org/wiki/Key:highway); levels 4-8 follow the OSM order tertiary <
+   secondary < primary < trunk < motorway, close to the functional classification of road agencies
+   (FHWA 2023) but without applying its criteria.  Levels 0-3 and ``DEFAULT_LEVEL`` 3 for unknown values
+   are policosm choices.  The level is ordinal.  It drives the extraction filter, default access,
+   safety scores and the simple car speeds: see the "Modelling assumptions" page of the documentation
+   for its uses and known limits (stairs are excluded at the default lower bound, one
+   table for all countries, ``service`` grouped with footways).
+
+``France['speeds']`` are policosm defaults (assumptions, not published values): walking 3-5 km/h
+on levels 0-2 (comfortable adult walking is 4.8 km/h, Bohannon & Andrews 2011, slowed on stairs
+and unusable ways) and urban car speeds on levels 3-8.  Calibrate them with observed speeds.
+
+References
+----------
+- FHWA (2023). *Highway Functional Classification Concepts, Criteria and Procedures*, 2023 edition.
+  Federal Highway Administration. https://rosap.ntl.bts.gov/view/dot/72430
+- Bohannon, R. W. and Andrews, A. W. (2011). Normal walking speed: a descriptive meta-analysis.
+  *Physiotherapy* 97(3), 182-189. https://doi.org/10.1016/j.physio.2010.12.004
 """
 
 import logging
-logging.getLogger().setLevel(logging.INFO)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LEVEL = 3
+_unknown_highways: set = set()
 
 
-def get_level(highway):
-    try:
-        return levels[highway]
-    except KeyError:
-        logging.warning('level not found for tag highway – {0}, default to 3'.format(highway))
-        return 3
+def get_level(highway: str) -> int:
+    """
+    Integer level (0 = not a usable road .. 8 = motorway) of an OSM ``highway`` value.
+
+    Unknown values default to 3 (residential-like); a warning is logged once
+    per unknown value.
+    """
+    level = levels.get(highway)
+    if level is None:
+        if highway not in _unknown_highways:
+            _unknown_highways.add(highway)
+            logger.warning('level not found for tag highway=%s, default to %d', highway, DEFAULT_LEVEL)
+        return DEFAULT_LEVEL
+    return level
 
 
 levels_readable = {'levels': [
     {0: ['construction', 'demolished', 'raceway', 'abandoned', 'disused', 'foo', 'no','projected', 'planned','proposed','razed','dismantled','historic']},
-    {1: ['stairway', 'stairs',  'elevator', 'corridor', 'hallway', 'slide']},
+    {1: ['steps', 'stairway', 'stairs',  'elevator', 'corridor', 'hallway', 'slide']},
     {2: ['services', 'bus', 'busway', 'bus_guideway', 'access', 'bus_stop', 'via_ferrata', 'access_ramp', 'emergency_access_point', 'emergency_bay','service', 'footway',
-         'traffic_island', 'virtual', 'cyleway', 'cycleway', 'byway', 'path', 'track', 'pedestrian', 'steps',
+         'traffic_island', 'virtual', 'cyleway', 'cycleway', 'byway', 'path', 'track', 'pedestrian',
          'platform', 'bridleway', 'rest_area', 'escape', 'footway']
      },
     {3: ['residential', 'yes', 'unclassified', 'crossing', 'unknown',
@@ -58,7 +89,7 @@ for level_dict in levels_readable['levels']:
         for highway_tag in highway_tags:
             levels[highway_tag] = level
 
-# see speed observatory for France ONISR
+# policosm defaults (assumptions), see the module documentation
 France = {'speeds': {
     0: 3.0,
     1: 4.0,
