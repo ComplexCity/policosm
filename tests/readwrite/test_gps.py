@@ -103,7 +103,9 @@ def test_trace_segments():
     # duplicates (0.1 s), the 96 s gap and the 1960 m jump are dropped
     np.testing.assert_allclose(a["speed"], [5.0, 5.0, 5.0], atol=1e-3)
     np.testing.assert_allclose(a["bearing"], 90.0, atol=0.1)
-    assert segments[segments.track == "b"]["bearing"].iloc[0] == pytest.approx(0.0, abs=0.1)
+    north = segments[segments.track == "b"]["bearing"].iloc[0]
+    assert 0 <= north < 360
+    assert min(north, 360 - north) <= 0.1
     assert a.geometry.length.round(3).tolist() == [10.0, 10.0, 10.0]
     auto = trace_segments(points)  # most accurate CRS for Lyon
     assert auto.crs.is_projected and len(auto) == len(segments)
